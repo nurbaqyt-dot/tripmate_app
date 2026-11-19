@@ -13,6 +13,7 @@ import 'features/profile/presentation/settings_provider.dart';
 import 'features/trips/data/trips_local_data_source.dart';
 import 'features/trips/presentation/trip_home_screen.dart';
 import 'features/trips/presentation/trips_provider.dart';
+import 'features/weather/presentation/weather_provider.dart';
 import 'features/auth/presentation/auth_screen.dart';
 import 'features/onboarding/presentation/onboarding_screen.dart';
 
@@ -55,6 +56,9 @@ class TripMateApp extends StatelessWidget {
             dataSource: context.read<TripsLocalDataSource>(),
             preferences: context.read<AppPreferences>(),
           )..loadTrips(),
+        ),
+        ChangeNotifierProvider<WeatherProvider>(
+          create: (_) => WeatherProvider(),
         ),
       ],
       child: Builder(

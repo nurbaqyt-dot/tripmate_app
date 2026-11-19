@@ -13,6 +13,7 @@ import '../../places/domain/place.dart';
 import 'trips_provider.dart';
 import '../domain/packing_item.dart';
 import '../domain/trip.dart';
+import '../../weather/presentation/trip_weather_card.dart';
 
 class TripDetailScreen extends StatefulWidget {
   const TripDetailScreen({
@@ -294,35 +295,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
         const SizedBox(height: 10),
         _PlacesPreview(places: _trip.places),
         const SizedBox(height: 24),
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Theme.of(context).dividerColor),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.wb_sunny_rounded, color: accent),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Weather',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      'A forecast for ${_trip.city} will appear here.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+        TripWeatherCard(city: _trip.city, country: _trip.country),
       ],
     );
   }

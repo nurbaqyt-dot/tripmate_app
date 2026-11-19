@@ -8,6 +8,7 @@ class AppRoutes {
   static const String trips = '/trips';
   static const String newTrip = '/new-trip';
   static const String explore = '/explore';
+  static const String weather = '/weather';
   static const String profile = '/profile';
   static const String stateLab = '/state-lab';
   static const String tripDetails = '/trip-details';
@@ -20,4 +21,11 @@ class TripDetailsArguments {
 
   final Trip trip;
   final String? heroTag;
+}
+
+class WeatherScreenArguments {
+  const WeatherScreenArguments({this.city = '', this.country = ''});
+
+  final String city;
+  final String country;
 }

@@ -14,6 +14,7 @@ import '../../features/trips/domain/trip.dart';
 import '../../features/trips/presentation/new_trip_screen.dart';
 import '../../features/trips/presentation/trip_detail_screen.dart';
 import '../../features/trips/presentation/trip_home_screen.dart';
+import '../../features/weather/presentation/weather_screen.dart';
 import 'app_routes.dart';
 
 class AppRouter {
@@ -49,6 +50,18 @@ class AppRouter {
               localDataSource: context.read<PlacesLocalDataSource>(),
             ),
             child: const ExploreScreen(),
+          ),
+        );
+      case AppRoutes.weather:
+        final arguments = settings.arguments;
+        final weatherArguments = arguments is WeatherScreenArguments
+            ? arguments
+            : const WeatherScreenArguments();
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => WeatherScreen(
+            city: weatherArguments.city,
+            country: weatherArguments.country,
           ),
         );
       case AppRoutes.profile:
