@@ -1,5 +1,5 @@
-class TripFileBackup {
-  const TripFileBackup({
+class TripBackup {
+  const TripBackup({
     required this.name,
     required this.path,
     required this.modified,

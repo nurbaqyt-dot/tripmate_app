@@ -3,9 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/routes/app_routes.dart';
 import '../../../core/widgets/app_button.dart';
-import '../../trips/data/trip_file_backup.dart';
-import '../../trips/data/trip_file_service.dart';
 import '../../auth/presentation/user_provider.dart';
+import '../../trips/domain/trip_backup.dart';
 import '../../trips/presentation/trips_provider.dart';
 import 'settings_provider.dart';
 
@@ -175,9 +174,7 @@ class ProfileScreen extends StatelessWidget {
 
 Future<void> _exportTrips(BuildContext context) async {
   try {
-    final path = await TripFileService().exportTrips(
-      context.read<TripsProvider>().trips,
-    );
+    final path = await context.read<TripsProvider>().exportBackup();
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('Backup saved: $path')));
@@ -189,10 +186,9 @@ Future<void> _exportTrips(BuildContext context) async {
 }
 
 Future<void> _importTrips(BuildContext context) async {
-  final service = TripFileService();
-  List<TripFileBackup> backups;
+  List<TripBackup> backups;
   try {
-    backups = await service.listBackups();
+    backups = await context.read<TripsProvider>().listBackups();
   } on Object catch (error) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
@@ -219,7 +215,7 @@ Future<void> _importTrips(BuildContext context) async {
     return;
   }
 
-  final selected = await showDialog<TripFileBackup>(
+  final selected = await showDialog<TripBackup>(
     context: context,
     builder: (dialogContext) => SimpleDialog(
       title: const Text('Choose a backup'),
@@ -236,7 +232,9 @@ Future<void> _importTrips(BuildContext context) async {
   if (!context.mounted || selected == null) return;
 
   try {
-    final imported = await service.importTrips(selected.path);
+    final imported = await context.read<TripsProvider>().importBackup(
+      selected.path,
+    );
     if (!context.mounted) return;
     final shouldReplace = await showDialog<bool>(
       context: context,

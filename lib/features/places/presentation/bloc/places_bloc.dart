@@ -1,22 +1,21 @@
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../data/places_api_service.dart';
+import '../../domain/places_failure.dart';
+import '../../domain/usecases/search_places.dart';
 import 'places_event.dart';
 import 'places_state.dart';
 
 class PlacesBloc extends Bloc<PlacesEvent, PlacesState> {
-  PlacesBloc({PlacesApiService? service})
-    : _service = service ?? PlacesApiService(),
-      _ownsService = service == null,
+  PlacesBloc({required SearchPlaces searchPlaces})
+    : _searchPlaces = searchPlaces,
       super(const PlacesInitial()) {
     on<PlacesQueryChanged>(_onQueryChanged);
     on<PlacesRegionSelected>(_onRegionSelected);
     on<PlacesRefreshed>((event, emit) => _loadPlaces(emit));
   }
 
-  final PlacesApiService _service;
-  final bool _ownsService;
+  final SearchPlaces _searchPlaces;
   String _query = '';
   String _region = 'All';
   int _requestId = 0;
@@ -45,21 +44,21 @@ class PlacesBloc extends Bloc<PlacesEvent, PlacesState> {
     emit(PlacesLoading(query: query, region: region));
 
     try {
-      final places = await _service.fetchPlaces(query: query, region: region);
+      final result = await _searchPlaces(query: query, region: region);
       if (isClosed || requestId != _requestId) return;
-      if (places.isEmpty) {
+      if (result.places.isEmpty) {
         emit(PlacesEmpty(query: query, region: region));
       } else {
         emit(
           PlacesLoaded(
-            places: places,
+            places: result.places,
             query: query,
             region: region,
-            usingSampleData: _service.usingSampleData,
+            usingSampleData: result.usingSampleData,
           ),
         );
       }
-    } on PlacesApiException catch (error) {
+    } on PlacesFailure catch (error) {
       if (isClosed || requestId != _requestId) return;
       emit(
         PlacesError(
@@ -85,7 +84,6 @@ class PlacesBloc extends Bloc<PlacesEvent, PlacesState> {
   @override
   Future<void> close() {
     _requestId++;
-    if (_ownsService) _service.dispose();
     return super.close();
   }
 }

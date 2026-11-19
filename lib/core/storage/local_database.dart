@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import '../../features/auth/domain/local_account.dart';
+import '../../features/auth/data/models/local_account_model.dart';
 import '../../features/places/domain/place.dart';
 import '../../features/trips/domain/trip.dart';
 import 'local_database_memory.dart' as memory;
@@ -20,8 +20,8 @@ abstract interface class LocalDatabase {
   Future<List<Place>?> getCachedPlaces(String query);
   Future<void> cachePlaces(String query, List<Place> places);
 
-  Future<LocalAccount?> findAccount(String email);
-  Future<void> createAccount(LocalAccount account);
+  Future<LocalAccountModel?> findAccount(String email);
+  Future<void> createAccount(LocalAccountModel account);
   Future<void> close();
 }
 

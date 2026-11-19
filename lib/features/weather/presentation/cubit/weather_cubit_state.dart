@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../domain/weather_failure.dart';
 import '../../domain/weather_forecast.dart';
 
 sealed class WeatherCubitState extends Equatable {
@@ -39,11 +40,16 @@ class WeatherCubitEmpty extends WeatherCubitState {
 }
 
 class WeatherCubitError extends WeatherCubitState {
-  const WeatherCubitError(this.message, {this.debugDetails});
+  const WeatherCubitError(
+    this.message, {
+    this.debugDetails,
+    this.locationAction = WeatherLocationAction.none,
+  });
 
   final String message;
   final String? debugDetails;
+  final WeatherLocationAction locationAction;
 
   @override
-  List<Object?> get props => [message, debugDetails];
+  List<Object?> get props => [message, debugDetails, locationAction];
 }

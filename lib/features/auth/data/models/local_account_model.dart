@@ -1,6 +1,5 @@
-/// Учебная запись на этом устройстве. Firebase заменит её на этапе 19.
-class LocalAccount {
-  const LocalAccount({
+class LocalAccountModel {
+  const LocalAccountModel({
     required this.uid,
     required this.name,
     required this.email,

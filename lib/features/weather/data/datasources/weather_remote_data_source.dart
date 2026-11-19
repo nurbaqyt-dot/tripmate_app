@@ -4,10 +4,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../domain/weather_forecast.dart';
+import '../../domain/weather_forecast.dart';
+import '../models/weather_forecast_model.dart';
 
-class WeatherApiException implements Exception {
-  const WeatherApiException(this.message, {this.debugDetails});
+class WeatherRemoteException implements Exception {
+  const WeatherRemoteException(this.message, {this.debugDetails});
 
   final String message;
   final String? debugDetails;
@@ -17,8 +18,8 @@ class WeatherApiException implements Exception {
 }
 
 /// Open-Meteo geocoding and forecast requests. No API key is required.
-class WeatherApiService {
-  WeatherApiService({http.Client? client})
+class WeatherRemoteDataSource {
+  WeatherRemoteDataSource({http.Client? client})
     : _client = client ?? http.Client(),
       _ownsClient = client == null;
 
@@ -56,7 +57,7 @@ class WeatherApiService {
         ? parts.skip(1).join(', ')
         : '';
     if (cityQuery.isEmpty) {
-      throw const WeatherApiException(
+      throw const WeatherRemoteException(
         'Enter a city to search for its weather.',
       );
     }
@@ -72,7 +73,7 @@ class WeatherApiService {
     );
     final results = geocoding['results'];
     if (results is! List || results.isEmpty) {
-      throw const WeatherApiException(
+      throw const WeatherRemoteException(
         'We couldn’t find that city. Check the spelling and try again.',
       );
     }
@@ -86,7 +87,7 @@ class WeatherApiService {
           }).firstOrNull;
     final first = matchingCountry ?? results.first;
     if (first is! Map<String, dynamic>) {
-      throw const WeatherApiException(
+      throw const WeatherRemoteException(
         'We couldn’t read the city information. Please try again.',
       );
     }
@@ -95,7 +96,7 @@ class WeatherApiService {
     final latitude = first['latitude'];
     final longitude = first['longitude'];
     if (city is! String || latitude is! num || longitude is! num) {
-      throw const WeatherApiException(
+      throw const WeatherRemoteException(
         'We couldn’t read the city information. Please try again.',
       );
     }
@@ -137,7 +138,7 @@ class WeatherApiService {
       serviceName: 'weather forecast',
     );
     try {
-      return WeatherForecast.fromJson(
+      return WeatherForecastModel.fromJson(
         response,
         city: city,
         country: country,
@@ -145,7 +146,7 @@ class WeatherApiService {
         longitude: longitude,
       );
     } on FormatException catch (error) {
-      throw WeatherApiException(
+      throw WeatherRemoteException(
         'We couldn’t read the weather data. Please try again.',
         debugDetails: _debugBody(error.message),
       );
@@ -159,29 +160,29 @@ class WeatherApiService {
     try {
       final response = await _client.get(uri).timeout(_requestTimeout);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw WeatherApiException(
+        throw WeatherRemoteException(
           'The $serviceName service returned an error. Try again shortly.',
           debugDetails: _debugBody(response.body),
         );
       }
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) {
-        throw WeatherApiException(
+        throw WeatherRemoteException(
           'We couldn’t read the $serviceName response. Please try again.',
           debugDetails: _debugBody(response.body),
         );
       }
       return decoded;
     } on TimeoutException {
-      throw const WeatherApiException(
+      throw const WeatherRemoteException(
         'The weather request timed out. Check your connection and try again.',
       );
     } on http.ClientException {
-      throw const WeatherApiException(
+      throw const WeatherRemoteException(
         'Couldn’t load weather. Check your connection and try again.',
       );
     } on FormatException catch (error) {
-      throw WeatherApiException(
+      throw WeatherRemoteException(
         'We couldn’t read the $serviceName response. Please try again.',
         debugDetails: _debugBody(error.message),
       );

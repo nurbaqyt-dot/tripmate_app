@@ -1,3 +1,4 @@
+import 'package:equatable/equatable.dart';
 import 'package:json_annotation/json_annotation.dart';
 import 'package:trip_utils/trip_utils.dart';
 
@@ -8,7 +9,7 @@ part 'trip.g.dart';
 
 /// Данные одной поездки и вычисления для карточек интерфейса.
 @JsonSerializable(explicitToJson: true)
-class Trip {
+class Trip extends Equatable {
   const Trip({
     required this.id,
     required this.title,
@@ -34,6 +35,21 @@ class Trip {
   final String? note;
   final List<PackingItem> packingItems;
   final List<Place> places;
+
+  @override
+  List<Object?> get props => [
+    id,
+    title,
+    country,
+    city,
+    startDate,
+    endDate,
+    budget,
+    coverId,
+    note,
+    packingItems,
+    places,
+  ];
 
   factory Trip.fromJson(Map<String, dynamic> json) => _$TripFromJson(json);
 
