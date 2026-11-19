@@ -1,0 +1,10 @@
+name: trip_utils
+description: Date formatting and duration helpers for TripMate.
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  intl: ^0.20.3
