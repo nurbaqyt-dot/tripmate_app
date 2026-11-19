@@ -180,6 +180,12 @@ class _TripHomeScreenState extends State<TripHomeScreen> {
                     ),
                     IconButton(
                       onPressed: () =>
+                          Navigator.pushNamed(context, AppRoutes.streamsLab),
+                      tooltip: 'Streams lab · BLoC and Cubit',
+                      icon: const Icon(Icons.account_tree_rounded),
+                    ),
+                    IconButton(
+                      onPressed: () =>
                           Navigator.pushNamed(context, AppRoutes.explore),
                       tooltip: 'Explore countries',
                       icon: const Icon(Icons.travel_explore_rounded),

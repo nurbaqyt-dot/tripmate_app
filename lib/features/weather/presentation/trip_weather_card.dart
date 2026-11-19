@@ -7,6 +7,7 @@ import '../../../core/state/load_state.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../profile/presentation/settings_provider.dart';
 import '../domain/weather_forecast.dart';
+import 'weather_icons.dart';
 import 'weather_provider.dart';
 
 class TripWeatherCard extends StatefulWidget {
@@ -452,29 +453,6 @@ class _WeatherError extends StatelessWidget {
     );
   }
 }
-
-IconData weatherIcon(int code) => switch (code) {
-  0 || 1 => Icons.wb_sunny_rounded,
-  2 => Icons.wb_cloudy_rounded,
-  3 => Icons.cloud_rounded,
-  45 || 48 => Icons.foggy,
-  51 ||
-  53 ||
-  55 ||
-  56 ||
-  57 ||
-  61 ||
-  63 ||
-  65 ||
-  66 ||
-  67 ||
-  80 ||
-  81 ||
-  82 => Icons.grain_rounded,
-  71 || 73 || 75 || 77 || 85 || 86 => Icons.ac_unit_rounded,
-  95 || 96 || 99 => Icons.thunderstorm_rounded,
-  _ => Icons.cloud_queue_rounded,
-};
 
 String _formatCurrentTime(BuildContext context, String value) {
   final dateText = value.length >= 10 ? value.substring(0, 10) : value;

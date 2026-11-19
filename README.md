@@ -4,7 +4,7 @@ TripMate собирает планы поездки в одном месте: н
 
 ## Текущий этап
 
-Сейчас готовы этапы 1–10 курса:
+Сейчас готовы этапы 1–11 курса:
 
 - трёхэкранный onboarding с переходом на список поездок;
 - адаптивный список поездок с карточкой ближайшей поездки и группировкой по месяцам;
@@ -21,6 +21,7 @@ TripMate собирает планы поездки в одном месте: н
 - SQLite для поездок, вещей, избранных стран и кэша; экспорт и импорт резервной копии JSON;
 - локальная регистрация и вход, восстановление сессии Guest/пользователя и сохранение темы, валюты, города и onboarding;
 - прогноз погоды на неделю по городу поездки, поиску и текущей геолокации;
+- экран Streams lab: `PlacesBloc` обрабатывает поиск и регионы, `WeatherCubit` загружает прогноз;
 - светлая и тёмная темы, локальные шрифты и базовые общие виджеты.
 
 Поездки, пункты списка, избранное, настройки и сессия сохраняются между запусками на поддерживаемых мобильных платформах. Для Explore без API-ключа показывается список из 31 образца; страны кэшируются локально. Локальная учётная запись нужна для учебного примера и не заменяет production-аутентификацию. Погода загружается из Open-Meteo; последний выбранный город сохраняется в настройках.
@@ -29,7 +30,7 @@ TripMate собирает планы поездки в одном месте: н
 
 - Flutter 3.47.9 stable
 - Dart 3.13.7
-- Зависимости этапов 6–10: `intl 0.20.3`, `uuid 4.6.0`, `http 1.6.0`, `json_annotation 4.12.0`, `provider 6.1.5+1`, `path 1.9.1`, `path_provider 2.1.6`, `shared_preferences 2.5.6`, `sqflite 2.4.6`, `geolocator 14.1.2` и локальный `trip_utils 1.0.0` (`packages/trip_utils`). Инструменты генерации: `json_serializable 6.15.2`, `build_runner 2.17.1`. `flutter_test` оставлен как SDK-инструмент; тесты появятся на этапе 16.
+- Зависимости этапов 6–11: `intl 0.20.3`, `uuid 4.6.0`, `http 1.6.0`, `json_annotation 4.12.0`, `provider 6.1.5+1`, `path 1.9.1`, `path_provider 2.1.6`, `shared_preferences 2.5.6`, `sqflite 2.4.6`, `geolocator 14.1.2`, `flutter_bloc 8.1.6`, `bloc 8.1.4`, `equatable 2.1.0` и локальный `trip_utils 1.0.0` (`packages/trip_utils`). Инструменты генерации: `json_serializable 6.15.2`, `build_runner 2.17.1`. `flutter_test` оставлен как SDK-инструмент; тесты появятся на этапе 16.
 
 Версии новых пакетов этапа 9 сверены с [path](https://pub.dev/packages/path), [path_provider](https://pub.dev/packages/path_provider), [shared_preferences](https://pub.dev/packages/shared_preferences) и [sqflite](https://pub.dev/packages/sqflite).
 
@@ -59,6 +60,12 @@ dart run build_runner build
 `UserProvider`, `SettingsProvider`, `TripsProvider` и `PlacesProvider` — `ChangeNotifier`. Экраны подписываются через `watch`, команды вызывают через `read`, небольшие участки используют `Consumer`/`Selector`. Для провайдера, созданного экраном Explore, применяется `ChangeNotifierProvider`; экран State lab использует `ChangeNotifierProvider.value` для уже созданного счётчика и сам освобождает его в `dispose`.
 
 Списки используют состояния `loading`, `loaded`, `empty` и `error`. В Explore загрузка выполняется через `FutureBuilder`, ошибки имеют кнопку Try again. `ScopedModel` здесь не добавлен: пакет считается устаревшим; его роль показана современным `ChangeNotifier`/Provider, а экран State lab наглядно сравнивает Provider с `setState` и `InheritedWidget`.
+
+### BLoC, Cubit и потоки
+
+Этап 11 показывает два способа выдавать состояние через поток. В BLoC UI отправляет событие (например, `PlacesQueryChanged`), `PlacesBloc` обрабатывает его и выдаёт `PlacesLoading`, затем `PlacesLoaded`, `PlacesEmpty` или `PlacesError`. `BlocBuilder` подписывается на состояния и строит результат. `WeatherCubit` использует прямой вызов `loadCity()`, а также выдаёт начальное, загрузочное, успешное, пустое или ошибочное состояние. `BlocProvider` создаёт BLoC/Cubit для экрана Streams lab и закрывает его при удалении маршрута.
+
+Для курса закреплена ветка `flutter_bloc 8`: версии — [`flutter_bloc 8.1.6`](https://pub.dev/packages/flutter_bloc/versions/8.1.6), [`bloc 8.1.4`](https://pub.dev/packages/bloc/versions/8.1.4), [`equatable 2.1.0`](https://pub.dev/packages/equatable/versions/2.1.0). `Equatable` задаёт сравнение событий и состояний по значениям. `PlacesBloc` и `WeatherCubit` находятся в учебном Streams lab; Explore и экран погоды пока используют Provider. На следующем этапе эти фичи перейдут к Clean Architecture и общим слоям.
 
 ### Локальные данные и Guest
 
@@ -101,7 +108,7 @@ flutter:
 - [Разбор макета](docs/DESIGN_REVIEW.md) — соответствие виджетов спецификации и короткий сценарий защиты.
 - [Общие виджеты](docs/WIDGETS.md) — параметры компонентов и их текущее использование.
 
-Этапы курса: onboarding и дизайн-система (1–2), модели (3), маршруты (4), формы (5), пакеты дат и ID (6), HTTP/JSON (7), Provider (8), локальное хранение (9), погода и геолокация (10). Следующий этап посвящён BLoC и Cubit.
+Этапы курса: onboarding и дизайн-система (1–2), модели (3), маршруты (4), формы (5), пакеты дат и ID (6), HTTP/JSON (7), Provider (8), локальное хранение (9), погода и геолокация (10), BLoC и Cubit (11). Следующий этап посвящён Clean Architecture.
 
 ## Problem → Solution → Audience → Why unique
 
@@ -115,16 +122,16 @@ flutter:
 Первый Git-снимок проекта включает готовые этапы 1–8: коммит `a1ae289` с тегом `block-09-provider`. Этап локального хранения уже оформлен отдельной веткой `block-10-storage`, коммитом `bb8d2e9` и merge-коммитом в `main`. История начинается с исходного снимка, а не изображает отдельные коммиты для более ранних этапов.
 
 ```sh
-git switch -c block-12-bloc
+git switch -c block-13-clean-architecture
 git add .
-git commit -m "feat(state): add places bloc and weather cubit"
+git commit -m "refactor(architecture): add feature repositories and use cases"
 ```
 
-Этап 10 выполнен в ветке `block-11-weather`; следующие этапы оформляйте отдельными ветками `block-12-bloc` … `block-19-animations`, затем `final`, с Conventional Commit сообщениями. Тег `block-09-provider` отмечает завершение этапа Provider; в плане также предусмотрен тег `block-18-riverpod` после миграции на Riverpod.
+Этап 11 выполнен в ветке `block-12-bloc`; следующие этапы оформляйте отдельными ветками `block-13-clean-architecture` … `block-19-animations`, затем `final`, с Conventional Commit сообщениями. Тег `block-09-provider` отмечает завершение этапа Provider; в плане также предусмотрен тег `block-18-riverpod` после миграции на Riverpod.
 
 После проверки этапа вернитесь на `main` и объедините ветку:
 
 ```sh
 git switch main
-git merge --no-ff block-11-weather
+git merge --no-ff block-12-bloc
 ```

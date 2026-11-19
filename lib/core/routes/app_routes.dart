@@ -9,6 +9,7 @@ class AppRoutes {
   static const String newTrip = '/new-trip';
   static const String explore = '/explore';
   static const String weather = '/weather';
+  static const String streamsLab = '/streams-lab';
   static const String profile = '/profile';
   static const String stateLab = '/state-lab';
   static const String tripDetails = '/trip-details';

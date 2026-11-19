@@ -22,7 +22,7 @@ class WeatherApiService {
     : _client = client ?? http.Client(),
       _ownsClient = client == null;
 
-  static const Duration _requestTimeout = Duration(seconds: 12);
+  static const Duration _requestTimeout = Duration(seconds: 10);
   static const List<String> _currentVariables = [
     'temperature_2m',
     'precipitation',
