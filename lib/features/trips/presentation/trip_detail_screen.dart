@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../core/models/cover_preset.dart';
 import '../../../core/routes/app_routes.dart';
@@ -8,6 +10,7 @@ import '../../../core/widgets/country_row.dart';
 import '../../../core/widgets/section_title.dart';
 import '../../../core/widgets/trip_photo.dart';
 import '../../places/domain/place.dart';
+import 'trips_provider.dart';
 import '../domain/packing_item.dart';
 import '../domain/trip.dart';
 
@@ -55,7 +58,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     if (!mounted || selection == null) return;
 
     setState(() => _trip = _trip.copyWith(coverId: selection.id));
-    widget.onTripUpdated?.call(_trip);
+    _saveTripUpdate();
   }
 
   void _goBack() {
@@ -64,6 +67,60 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       return;
     }
     Navigator.pop<Trip>(context, _trip);
+  }
+
+  void _updatePackingItems(List<PackingItem> items) {
+    setState(() => _trip = _trip.copyWith(packingItems: items));
+    _saveTripUpdate();
+  }
+
+  void _saveTripUpdate() {
+    if (widget.onTripUpdated != null) {
+      widget.onTripUpdated!(_trip);
+    } else {
+      context.read<TripsProvider>().updateTrip(_trip);
+    }
+  }
+
+  Future<void> _deleteTrip() async {
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete this trip?'),
+        content: Text('“${_trip.title}” and its checklist will be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete trip'),
+          ),
+        ],
+      ),
+    );
+    if (shouldDelete != true || !mounted) return;
+
+    final trips = context.read<TripsProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    final deletedTrip = _trip;
+    final deleteWrite = trips.deleteTrip(deletedTrip.id);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('${deletedTrip.title} deleted'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => trips.addTrip(deletedTrip),
+        ),
+      ),
+    );
+    if (widget.onBack != null) {
+      widget.onBack!();
+    } else {
+      Navigator.pop(context);
+    }
+    await deleteWrite;
   }
 
   @override
@@ -173,6 +230,15 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
                     onPressed: _goBack,
                   ),
                 ),
+              Positioned(
+                top: 16,
+                right: 16,
+                child: GlassButton(
+                  icon: Icons.delete_outline_rounded,
+                  tooltip: 'Delete trip',
+                  onPressed: _deleteTrip,
+                ),
+              ),
             ],
           ),
         ),
@@ -218,7 +284,11 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
         const SizedBox(height: 24),
         const SectionTitle(title: 'Packing list'),
         const SizedBox(height: 10),
-        _ChecklistPreview(items: _trip.packingItems, accent: accent),
+        _ChecklistEditor(
+          items: _trip.packingItems,
+          accent: accent,
+          onChanged: _updatePackingItems,
+        ),
         const SizedBox(height: 24),
         const SectionTitle(title: 'Places'),
         const SizedBox(height: 10),
@@ -298,11 +368,16 @@ class _StatTile extends StatelessWidget {
   }
 }
 
-class _ChecklistPreview extends StatelessWidget {
-  const _ChecklistPreview({required this.items, required this.accent});
+class _ChecklistEditor extends StatelessWidget {
+  const _ChecklistEditor({
+    required this.items,
+    required this.accent,
+    required this.onChanged,
+  });
 
   final List<PackingItem> items;
   final Color accent;
+  final ValueChanged<List<PackingItem>> onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -332,43 +407,59 @@ class _ChecklistPreview extends StatelessWidget {
             )
           else
             for (final item in sortedItems)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      decoration: BoxDecoration(
-                        color: item.isDone ? accent : Colors.transparent,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: item.isDone ? accent : AppColors.textMuted,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: item.isDone
-                          ? const Icon(
-                              Icons.check_rounded,
-                              color: AppColors.imageForeground,
-                              size: 15,
-                            )
-                          : null,
+              Row(
+                children: [
+                  Checkbox(
+                    value: item.isDone,
+                    activeColor: accent,
+                    onChanged: (value) => onChanged(
+                      items
+                          .map(
+                            (current) => current.id == item.id
+                                ? current.copyWith(isDone: value ?? false)
+                                : current,
+                          )
+                          .toList(),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        item.title,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          decoration: item.isDone
-                              ? TextDecoration.lineThrough
-                              : null,
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _editItem(context, item),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          item.title,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                decoration: item.isDone
+                                    ? TextDecoration.lineThrough
+                                    : null,
+                              ),
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: 'Edit ${item.title}',
+                    onPressed: () => _editItem(context, item),
+                    icon: const Icon(Icons.edit_outlined, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: 'Remove ${item.title}',
+                    onPressed: () => _removeItem(context, item),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
               ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _addItem(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add item'),
+            ),
+          ),
           const Divider(height: 1),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -396,6 +487,99 @@ class _ChecklistPreview extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _addItem(BuildContext context) async {
+    final title = await _askForTitle(context, title: 'Add checklist item');
+    if (title == null) return;
+    const uuid = Uuid();
+    final nextPosition = items.isEmpty
+        ? 0
+        : items.map((item) => item.position).reduce((a, b) => a > b ? a : b) +
+              1;
+    onChanged([
+      ...items,
+      PackingItem(
+        id: uuid.v4(),
+        title: title,
+        category: PackingCategory.other,
+        isDone: false,
+        position: nextPosition,
+      ),
+    ]);
+  }
+
+  Future<void> _editItem(BuildContext context, PackingItem item) async {
+    final title = await _askForTitle(
+      context,
+      title: 'Edit checklist item',
+      initialValue: item.title,
+    );
+    if (title == null) return;
+    onChanged(
+      items
+          .map(
+            (current) => current.id == item.id
+                ? current.copyWith(title: title)
+                : current,
+          )
+          .toList(),
+    );
+  }
+
+  Future<void> _removeItem(BuildContext context, PackingItem item) async {
+    onChanged(items.where((current) => current.id != item.id).toList());
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${item.title} removed'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => onChanged([...items, item]),
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _askForTitle(
+    BuildContext context, {
+    required String title,
+    String initialValue = '',
+  }) async {
+    final controller = TextEditingController(text: initialValue);
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: controller,
+            autofocus: true,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Item name'),
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'Enter an item name' : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(dialogContext, controller.text.trim());
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
   }
 }
 

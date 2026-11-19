@@ -4,7 +4,7 @@ TripMate собирает планы поездки в одном месте: н
 
 ## Текущий этап
 
-Сейчас готовы этапы 1–8 курса:
+Сейчас готовы этапы 1–9 курса:
 
 - трёхэкранный onboarding с переходом на список поездок;
 - адаптивный список поездок с карточкой ближайшей поездки и группировкой по месяцам;
@@ -13,20 +13,24 @@ TripMate собирает планы поездки в одном месте: н
 - экран выбора обложки из восьми пресетов;
 - формы входа/регистрации с проверкой email, пароля и повтора пароля; Continue as guest;
 - форма New trip с городом, страной, датами, бюджетом, заметкой и выбором обложки;
-- добавление созданной поездки в список в памяти и возврат результата формы по маршруту;
+- добавление, изменение и удаление поездок с локальным сохранением; список вещей редактируется и сохраняется вместе с поездкой;
 - пакет `trip_utils` для форматирования дат и подсчёта длительности, UUID для новых поездок;
 - страны из REST Countries v5, ручной JSON-разбор `Place`, поиск, регионы и избранное;
 - JSON-сериализация `Trip` и `PackingItem` через `json_serializable`;
 - Provider-состояние пользователя, настроек, поездок и стран; экран State lab сравнивает `setState`, `InheritedWidget` и Provider;
+- SQLite для поездок, вещей, избранных стран и кэша; экспорт и импорт резервной копии JSON;
+- локальная регистрация и вход, восстановление сессии Guest/пользователя и сохранение темы, валюты, города и onboarding;
 - светлая и тёмная темы, локальные шрифты и базовые общие виджеты.
 
-Поездки и настройки пока находятся только в памяти. Аккаунт демонстрационный, без сохранения сессии. Для Explore без API-ключа показывается список из 31 образца; избранное тоже сбросится после закрытия приложения. Сохранение настроек, поездок, сессии и избранного появится на этапе 9. Погода будет подключена на этапе 10.
+Поездки, пункты списка, избранное, настройки и сессия сохраняются между запусками на поддерживаемых мобильных платформах. Для Explore без API-ключа показывается список из 31 образца; страны кэшируются локально. Локальная учётная запись нужна для учебного примера и не заменяет production-аутентификацию. Погода будет подключена на этапе 10.
 
 ## Требования и запуск
 
 - Flutter 3.47.9 stable
 - Dart 3.13.7
-- Зависимости этапов 6–8: `intl 0.20.3`, `uuid 4.6.0`, `http 1.6.0`, `json_annotation 4.12.0`, `provider 6.1.5+1` и локальный `trip_utils 1.0.0` (`packages/trip_utils`). Инструменты генерации: `json_serializable 6.15.2`, `build_runner 2.17.1`. `flutter_test` оставлен как SDK-инструмент; тесты появятся на этапе 16.
+- Зависимости этапов 6–9: `intl 0.20.3`, `uuid 4.6.0`, `http 1.6.0`, `json_annotation 4.12.0`, `provider 6.1.5+1`, `path 1.9.1`, `path_provider 2.1.6`, `shared_preferences 2.5.6`, `sqflite 2.4.6` и локальный `trip_utils 1.0.0` (`packages/trip_utils`). Инструменты генерации: `json_serializable 6.15.2`, `build_runner 2.17.1`. `flutter_test` оставлен как SDK-инструмент; тесты появятся на этапе 16.
+
+Версии новых пакетов этапа 9 сверены с [path](https://pub.dev/packages/path), [path_provider](https://pub.dev/packages/path_provider), [shared_preferences](https://pub.dev/packages/shared_preferences) и [sqflite](https://pub.dev/packages/sqflite).
 
 ```sh
 flutter pub get
@@ -52,6 +56,16 @@ dart run build_runner build
 `UserProvider`, `SettingsProvider`, `TripsProvider` и `PlacesProvider` — `ChangeNotifier`. Экраны подписываются через `watch`, команды вызывают через `read`, небольшие участки используют `Consumer`/`Selector`. Для провайдера, созданного экраном Explore, применяется `ChangeNotifierProvider`; экран State lab использует `ChangeNotifierProvider.value` для уже созданного счётчика и сам освобождает его в `dispose`.
 
 Списки используют состояния `loading`, `loaded`, `empty` и `error`. В Explore загрузка выполняется через `FutureBuilder`, ошибки имеют кнопку Try again. `ScopedModel` здесь не добавлен: пакет считается устаревшим; его роль показана современным `ChangeNotifier`/Provider, а экран State lab наглядно сравнивает Provider с `setState` и `InheritedWidget`.
+
+### Локальные данные и Guest
+
+Настройки читаются и записываются через `SharedPreferencesAsync`: тема, валюта, последний город, завершение onboarding, активная сессия и флаг первоначальной загрузки примеров. Пароли не хранятся открытым текстом: учебная локальная запись содержит соль и SHA-256 хеш. Это упрощённая демонстрация локальной авторизации, не production-механизм; для реального сервиса предусмотрен Firebase Auth на этапе 19.
+
+На Android/iOS/macOS используется SQLite-файл `tripmate_local.db` через `sqflite`. Схема сейчас версии 3: `trips`, `packing_items`, `favorites`, `places_cache`, `local_accounts`. Миграция v2 добавила места поездки, избранное, кэш и таблицу локальных аккаунтов; v3 добавила соль, хеш пароля и время создания аккаунта. На веб, Windows и Linux используется временное хранилище в памяти: веб-сборка остаётся доступной для предпросмотра, а постоянная SQLite-сессия предназначена для Android/iOS/macOS.
+
+`TripsLocalDataSource` читает и сохраняет поездки вместе с пунктами списка в транзакции. Первые демонстрационные поездки заносятся один раз; после удаления всех поездок пустой список не заполняется заново. Explore сохраняет избранные страны и кэш результатов. Профиль экспортирует JSON в папку Documents приложения. Импорт показывает найденные JSON-файлы из этой папки, проверяет содержимое и только после отдельного подтверждения заменяет текущие поездки. На iOS папка Documents доступна через Files.
+
+Подробности схемы, миграций и ручной проверки — в [docs/LOCAL_STORAGE.md](docs/LOCAL_STORAGE.md).
 
 ## Шрифты
 
@@ -84,7 +98,7 @@ flutter:
 - [Разбор макета](docs/DESIGN_REVIEW.md) — соответствие виджетов спецификации и короткий сценарий защиты.
 - [Общие виджеты](docs/WIDGETS.md) — параметры компонентов и их текущее использование.
 
-Этапы курса: onboarding и дизайн-система (1–2), модели (3), маршруты (4), формы (5), пакеты дат и ID (6), HTTP/JSON (7), Provider (8). Сейчас поездки после закрытия приложения не сохраняются.
+Этапы курса: onboarding и дизайн-система (1–2), модели (3), маршруты (4), формы (5), пакеты дат и ID (6), HTTP/JSON (7), Provider (8), локальное хранение (9). Следующий этап добавит погоду и геолокацию.
 
 ## Problem → Solution → Audience → Why unique
 
@@ -95,39 +109,19 @@ flutter:
 
 ## План Git-этапов
 
-Папка проекта пока не является Git-репозиторием, поэтому историю коммитов нужно начать локально, не приписывая проекту несуществующую историю:
+Первый Git-снимок проекта включает готовые этапы 1–8. Коммит `a1ae289` помечен тегом `block-09-provider`; история начинается с этого снимка, а не изображает отдельные коммиты для более ранних этапов.
 
 ```sh
-git init
+git switch -c block-10-storage
 git add .
-git commit -m "feat(onboarding): add photo-first introduction"
-git checkout -b block-02-layout
-git add .
-git commit -m "feat(trips): add responsive trip list and detail view"
+git commit -m "feat(storage): persist trips and guest sessions locally"
 ```
 
 Каждый следующий этап курса можно оформлять отдельной веткой `block-03-null-safety` … `block-19-animations`, затем `final`, с Conventional Commit сообщениями. После этапа 9 и 17 предусмотрены теги `block-09-provider` и `block-18-riverpod`.
 
-Для текущих изменений также подходят коммиты:
+После проверки этапа вернитесь на `main` и объедините ветку:
 
 ```sh
-git checkout -b block-03-models
-git add .
-git commit -m "feat(trips): add typed trip and packing models"
-git checkout -b block-04-navigation
-git add .
-git commit -m "feat(navigation): add named routes and cover picker"
-git checkout -b block-05-forms
-git add .
-git commit -m "feat(forms): add auth and new trip forms"
-git checkout -b block-06-date-utilities
-git add .
-git commit -m "feat(trips): add date utilities and UUIDs"
-git checkout -b block-07-country-api
-git add .
-git commit -m "feat(places): load and parse countries"
-git checkout -b block-08-provider
-git add .
-git commit -m "feat(state): manage app state with provider"
-git tag block-09-provider
+git switch main
+git merge --no-ff block-10-storage
 ```
