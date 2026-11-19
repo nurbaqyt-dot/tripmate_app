@@ -5,7 +5,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import '../domain/trip.dart';
-import 'trip_file_backup.dart';
+import '../domain/trip_backup.dart';
 
 Future<String> exportTrips(List<Trip> trips) async {
   final documents = await getApplicationDocumentsDirectory();
@@ -28,15 +28,15 @@ Future<String> exportTrips(List<Trip> trips) async {
   return file.path;
 }
 
-Future<List<TripFileBackup>> listBackups() async {
+Future<List<TripBackup>> listBackups() async {
   final documents = await getApplicationDocumentsDirectory();
-  final files = <TripFileBackup>[];
+  final files = <TripBackup>[];
   await for (final entity in documents.list()) {
     if (entity is! File) continue;
     final name = path.basename(entity.path);
     if (!name.endsWith('.json')) continue;
     files.add(
-      TripFileBackup(
+      TripBackup(
         name: name,
         path: entity.path,
         modified: await entity.lastModified(),

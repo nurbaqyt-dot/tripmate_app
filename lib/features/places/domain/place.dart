@@ -1,5 +1,7 @@
+import 'package:equatable/equatable.dart';
+
 /// Краткие сведения о стране или сохранённом месте.
-class Place {
+class Place extends Equatable {
   const Place({
     required this.name,
     required this.region,
@@ -13,6 +15,9 @@ class Place {
   final String? capital;
   final String? flagUrl;
   final int? population;
+
+  @override
+  List<Object?> get props => [name, capital, region, flagUrl, population];
 
   // Блок 8.1: вручную читаем вложенный ответ REST Countries v5.
   factory Place.fromJson(Map<String, dynamic> json) {

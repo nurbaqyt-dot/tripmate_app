@@ -1,5 +1,7 @@
+import 'package:equatable/equatable.dart';
+
 /// Пользователь текущего демонстрационного сеанса.
-class AppUser {
+class AppUser extends Equatable {
   const AppUser({
     required this.uid,
     required this.name,
@@ -11,6 +13,9 @@ class AppUser {
   final String name;
   final String email;
   final bool isGuest;
+
+  @override
+  List<Object?> get props => [uid, name, email, isGuest];
 
   static const AppUser guest = AppUser(
     uid: 'guest',

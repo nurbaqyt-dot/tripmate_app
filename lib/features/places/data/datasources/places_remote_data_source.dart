@@ -4,12 +4,13 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import '../../../core/config/api_keys.dart';
-import '../domain/place.dart';
+import '../../../../core/config/api_keys.dart';
+import '../../domain/place.dart';
+import '../models/place_model.dart';
 
 /// Читаемое описание ошибки API; ответ сервера показывается только в debug.
-class PlacesApiException implements Exception {
-  const PlacesApiException(this.message, {this.debugDetails});
+class PlacesRemoteException implements Exception {
+  const PlacesRemoteException(this.message, {this.debugDetails});
 
   final String message;
   final String? debugDetails;
@@ -19,8 +20,8 @@ class PlacesApiException implements Exception {
 }
 
 /// HTTP-клиент стран. При отсутствии личного ключа отдаёт демонстрационные данные.
-class PlacesApiService {
-  PlacesApiService({http.Client? client})
+class PlacesRemoteDataSource {
+  PlacesRemoteDataSource({http.Client? client})
     : _client = client ?? http.Client(),
       _ownsClient = client == null;
 
@@ -66,15 +67,17 @@ class PlacesApiService {
 
       if (response.statusCode == 404) return [];
       if (response.statusCode == 429) {
-        throw const PlacesApiException('Too many requests. Try again shortly.');
+        throw const PlacesRemoteException(
+          'Too many requests. Try again shortly.',
+        );
       }
       if (response.statusCode == 401 || response.statusCode == 403) {
-        throw const PlacesApiException(
+        throw const PlacesRemoteException(
           'Couldn’t load countries. Check your API key.',
         );
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw PlacesApiException(
+        throw PlacesRemoteException(
           'Couldn’t load countries. The country service returned an error.',
           debugDetails: _debugBody(response.body),
         );
@@ -84,20 +87,20 @@ class PlacesApiService {
       try {
         decoded = jsonDecode(response.body);
       } on FormatException {
-        throw PlacesApiException(
+        throw PlacesRemoteException(
           'Couldn’t read the country data. Please try again.',
           debugDetails: _debugBody(response.body),
         );
       }
       if (decoded is! Map<String, dynamic>) {
-        throw PlacesApiException(
+        throw PlacesRemoteException(
           'Couldn’t read the country data. Please try again.',
           debugDetails: _debugBody(response.body),
         );
       }
       final data = decoded['data'];
       if (data is! Map<String, dynamic> || data['objects'] is! List) {
-        throw PlacesApiException(
+        throw PlacesRemoteException(
           'Couldn’t read the country data. Please try again.',
           debugDetails: _debugBody(response.body),
         );
@@ -107,30 +110,30 @@ class PlacesApiService {
         final places = <Place>[];
         for (final object in data['objects'] as List<dynamic>) {
           if (object is! Map<String, dynamic>) {
-            throw PlacesApiException(
+            throw PlacesRemoteException(
               'Couldn’t read the country data. Please try again.',
               debugDetails: _debugBody(response.body),
             );
           }
-          places.add(Place.fromJson(object));
+          places.add(PlaceModel.fromJson(object).toEntity());
         }
         return places;
       } on FormatException {
-        throw PlacesApiException(
+        throw PlacesRemoteException(
           'Couldn’t read the country data. Please try again.',
           debugDetails: _debugBody(response.body),
         );
       }
     } on TimeoutException {
-      throw const PlacesApiException(
+      throw const PlacesRemoteException(
         'The country search timed out. Check your connection and try again.',
       );
     } on http.ClientException {
-      throw const PlacesApiException(
+      throw const PlacesRemoteException(
         'Couldn’t load countries. Check your connection and try again.',
       );
     } on FormatException catch (error) {
-      throw PlacesApiException(
+      throw PlacesRemoteException(
         'Couldn’t read the country data. Please try again.',
         debugDetails: _debugBody(error.message),
       );

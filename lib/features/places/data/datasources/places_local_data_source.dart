@@ -1,5 +1,5 @@
-import '../../../core/storage/local_database.dart';
-import '../domain/place.dart';
+import '../../../../core/storage/local_database.dart';
+import '../../domain/place.dart';
 
 class PlacesLocalDataSource {
   const PlacesLocalDataSource(this._database);

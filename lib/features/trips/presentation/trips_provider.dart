@@ -1,20 +1,40 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/state/load_state.dart';
-import '../../../core/storage/app_preferences.dart';
-import '../../../data/seed_data.dart';
-import '../data/trips_local_data_source.dart';
+import '../domain/trip_backup.dart';
 import '../domain/trip.dart';
+import '../domain/usecases/delete_trip.dart';
+import '../domain/usecases/export_trip_backup.dart';
+import '../domain/usecases/import_trip_backup.dart';
+import '../domain/usecases/list_trip_backups.dart';
+import '../domain/usecases/load_trips.dart';
+import '../domain/usecases/replace_trips.dart';
+import '../domain/usecases/save_trip.dart';
 
 class TripsProvider extends ChangeNotifier {
   TripsProvider({
-    required TripsLocalDataSource dataSource,
-    required AppPreferences preferences,
-  }) : _dataSource = dataSource,
-       _preferences = preferences;
+    required LoadTrips loadTrips,
+    required SaveTrip saveTrip,
+    required DeleteTrip deleteTrip,
+    required ReplaceTrips replaceTrips,
+    required ExportTripBackup exportTripBackup,
+    required ListTripBackups listTripBackups,
+    required ImportTripBackup importTripBackup,
+  }) : _loadTrips = loadTrips,
+       _saveTrip = saveTrip,
+       _deleteTrip = deleteTrip,
+       _replaceTrips = replaceTrips,
+       _exportTripBackup = exportTripBackup,
+       _listTripBackups = listTripBackups,
+       _importTripBackup = importTripBackup;
 
-  final TripsLocalDataSource _dataSource;
-  final AppPreferences _preferences;
+  final LoadTrips _loadTrips;
+  final SaveTrip _saveTrip;
+  final DeleteTrip _deleteTrip;
+  final ReplaceTrips _replaceTrips;
+  final ExportTripBackup _exportTripBackup;
+  final ListTripBackups _listTripBackups;
+  final ImportTripBackup _importTripBackup;
   List<Trip> _trips = [];
   LoadState _state = LoadState.loading;
   String? _errorMessage;
@@ -30,16 +50,7 @@ class TripsProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final wasSeeded = await _preferences.getSeedTripsLoaded();
-      var trips = await _dataSource.getTrips();
-      if (!wasSeeded) {
-        if (trips.isEmpty) {
-          await _dataSource.replaceTrips(SeedData.trips);
-          trips = await _dataSource.getTrips();
-        }
-        await _preferences.setSeedTripsLoaded();
-      }
-      _trips = trips;
+      _trips = await _loadTrips();
       _state = _trips.isEmpty ? LoadState.empty : LoadState.loaded;
     } on Object catch (error) {
       debugPrint('Couldn’t read local trips: $error');
@@ -53,7 +64,7 @@ class TripsProvider extends ChangeNotifier {
     _trips = [trip, ..._trips];
     _state = LoadState.loaded;
     notifyListeners();
-    return _persist(() => _dataSource.saveTrip(trip));
+    return _persist(() => _saveTrip(trip));
   }
 
   Future<void> updateTrip(Trip updatedTrip) {
@@ -61,7 +72,7 @@ class TripsProvider extends ChangeNotifier {
     if (index < 0) return Future<void>.value();
     _trips[index] = updatedTrip;
     notifyListeners();
-    return _persist(() => _dataSource.saveTrip(updatedTrip));
+    return _persist(() => _saveTrip(updatedTrip));
   }
 
   Future<void> deleteTrip(String tripId) {
@@ -70,15 +81,22 @@ class TripsProvider extends ChangeNotifier {
     _trips.removeWhere((item) => item.id == tripId);
     _state = _trips.isEmpty ? LoadState.empty : LoadState.loaded;
     notifyListeners();
-    return _persist(() => _dataSource.deleteTrip(tripId));
+    return _persist(() => _deleteTrip(tripId));
   }
 
   Future<void> replaceTrips(List<Trip> trips) async {
     _trips = List<Trip>.of(trips);
     _state = _trips.isEmpty ? LoadState.empty : LoadState.loaded;
     notifyListeners();
-    await _persist(() => _dataSource.replaceTrips(_trips));
+    await _persist(() => _replaceTrips(_trips));
   }
+
+  Future<String> exportBackup() => _exportTripBackup(trips);
+
+  Future<List<TripBackup>> listBackups() => _listTripBackups();
+
+  Future<List<Trip>> importBackup(String filePath) =>
+      _importTripBackup(filePath);
 
   Future<void> _persist(Future<void> Function() write) {
     _writeQueue = _writeQueue.then((_) async {

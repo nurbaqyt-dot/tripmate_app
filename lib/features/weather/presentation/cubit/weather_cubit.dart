@@ -1,19 +1,28 @@
 import 'package:bloc/bloc.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../data/weather_api_service.dart';
+import '../../domain/usecases/get_weather_for_city.dart';
+import '../../domain/usecases/get_weather_for_current_location.dart';
+import '../../domain/usecases/open_weather_location_settings.dart';
+import '../../domain/weather_failure.dart';
+import '../../domain/weather_forecast.dart';
 import 'weather_cubit_state.dart';
 
 class WeatherCubit extends Cubit<WeatherCubitState> {
-  WeatherCubit({WeatherApiService? service})
-    : _service = service ?? WeatherApiService(),
-      _ownsService = service == null,
-      super(const WeatherCubitInitial());
+  WeatherCubit({
+    required GetWeatherForCity getWeatherForCity,
+    required GetWeatherForCurrentLocation getWeatherForCurrentLocation,
+    required OpenWeatherLocationSettings openLocationSettings,
+  }) : _getWeatherForCity = getWeatherForCity,
+       _getWeatherForCurrentLocation = getWeatherForCurrentLocation,
+       _openLocationSettings = openLocationSettings,
+       super(const WeatherCubitInitial());
 
-  final WeatherApiService _service;
-  final bool _ownsService;
-  String _lastCity = '';
-  String _lastCountry = '';
+  final GetWeatherForCity _getWeatherForCity;
+  final GetWeatherForCurrentLocation _getWeatherForCurrentLocation;
+  final OpenWeatherLocationSettings _openLocationSettings;
+  Future<WeatherForecast> Function()? _lastRequest;
+  String _lastLabel = 'Weather';
   int _requestId = 0;
 
   Future<void> loadCity(String city, {String country = ''}) async {
@@ -23,21 +32,36 @@ class WeatherCubit extends Cubit<WeatherCubitState> {
       emit(const WeatherCubitEmpty());
       return;
     }
+    await _load(
+      cleanCity,
+      () => _getWeatherForCity(cleanCity, country: country.trim()),
+    );
+  }
 
-    _lastCity = cleanCity;
-    _lastCountry = country.trim();
+  Future<void> loadCurrentLocation() =>
+      _load('Your location', _getWeatherForCurrentLocation);
+
+  Future<void> _load(
+    String label,
+    Future<WeatherForecast> Function() request,
+  ) async {
+    _lastRequest = request;
+    _lastLabel = label;
     final requestId = ++_requestId;
-    emit(WeatherCubitLoading(cleanCity));
+    emit(WeatherCubitLoading(label));
     try {
-      final forecast = await _service.fetchByCity(
-        cleanCity,
-        country: _lastCountry,
-      );
+      final forecast = await request();
       if (isClosed || requestId != _requestId) return;
       emit(WeatherCubitLoaded(forecast));
-    } on WeatherApiException catch (error) {
+    } on WeatherFailure catch (error) {
       if (isClosed || requestId != _requestId) return;
-      emit(WeatherCubitError(error.message, debugDetails: error.debugDetails));
+      emit(
+        WeatherCubitError(
+          error.message,
+          debugDetails: error.debugDetails,
+          locationAction: error.locationAction,
+        ),
+      );
     } on Object catch (error) {
       if (isClosed || requestId != _requestId) return;
       emit(
@@ -49,12 +73,28 @@ class WeatherCubit extends Cubit<WeatherCubitState> {
     }
   }
 
-  Future<void> retry() => loadCity(_lastCity, country: _lastCountry);
+  Future<void> retry() async {
+    final request = _lastRequest;
+    if (request == null) return;
+    await _load(_lastLabel, request);
+  }
+
+  Future<void> openLocationSettings() async {
+    final currentState = state;
+    if (currentState is! WeatherCubitError) return;
+    switch (currentState.locationAction) {
+      case WeatherLocationAction.openAppSettings:
+        await _openLocationSettings.openAppSettings();
+      case WeatherLocationAction.openLocationSettings:
+        await _openLocationSettings.openLocationSettings();
+      case WeatherLocationAction.none:
+        break;
+    }
+  }
 
   @override
   Future<void> close() {
     _requestId++;
-    if (_ownsService) _service.dispose();
     return super.close();
   }
 }

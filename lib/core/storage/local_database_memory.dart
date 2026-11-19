@@ -1,4 +1,4 @@
-import '../../features/auth/domain/local_account.dart';
+import '../../features/auth/data/models/local_account_model.dart';
 import '../../features/places/domain/place.dart';
 import '../../features/trips/domain/trip.dart';
 import 'local_database.dart';
@@ -10,7 +10,7 @@ class MemoryLocalDatabase implements LocalDatabase {
   final Map<String, Trip> _trips = {};
   final Map<String, Place> _favorites = {};
   final Map<String, List<Place>> _placesCache = {};
-  final Map<String, LocalAccount> _accounts = {};
+  final Map<String, LocalAccountModel> _accounts = {};
 
   @override
   Future<List<Trip>> getTrips() async =>
@@ -52,11 +52,11 @@ class MemoryLocalDatabase implements LocalDatabase {
   }
 
   @override
-  Future<LocalAccount?> findAccount(String email) async =>
+  Future<LocalAccountModel?> findAccount(String email) async =>
       _accounts[email.toLowerCase()];
 
   @override
-  Future<void> createAccount(LocalAccount account) async {
+  Future<void> createAccount(LocalAccountModel account) async {
     _accounts[account.email.toLowerCase()] = account;
   }
 

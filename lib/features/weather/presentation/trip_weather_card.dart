@@ -1,14 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../core/state/load_state.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../profile/presentation/settings_provider.dart';
+import '../domain/weather_failure.dart';
 import '../domain/weather_forecast.dart';
+import 'cubit/weather_cubit.dart';
+import 'cubit/weather_cubit_state.dart';
 import 'weather_icons.dart';
-import 'weather_provider.dart';
 
 class TripWeatherCard extends StatefulWidget {
   const TripWeatherCard({required this.city, required this.country, super.key});
@@ -64,13 +65,7 @@ class _TripWeatherCardState extends State<TripWeatherCard> {
   }
 
   Future<void> _loadCity(String city, String country) async {
-    final weather = context.read<WeatherProvider>();
-    await weather.loadForCity(city, country: country);
-    if (!mounted || weather.state != LoadState.loaded) return;
-    final locationLabel = weather.forecast?.locationLabel;
-    if (locationLabel != null && locationLabel.isNotEmpty) {
-      context.read<SettingsProvider>().setLastCity(locationLabel);
-    }
+    await context.read<WeatherCubit>().loadCity(city, country: country);
   }
 
   void _searchCity() {
@@ -87,117 +82,136 @@ class _TripWeatherCardState extends State<TripWeatherCard> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<WeatherProvider>();
-    final forecast = provider.forecast;
-    final colors = Theme.of(context).colorScheme;
-    final theme = Theme.of(context);
+    return BlocConsumer<WeatherCubit, WeatherCubitState>(
+      listener: (context, state) {
+        if (state is WeatherCubitLoaded &&
+            state.forecast.locationLabel.isNotEmpty) {
+          context.read<SettingsProvider>().setLastCity(
+            state.forecast.locationLabel,
+          );
+        }
+      },
+      builder: (context, state) {
+        final forecast = state is WeatherCubitLoaded ? state.forecast : null;
+        final isLoading = state is WeatherCubitLoading;
+        final error = state is WeatherCubitError ? state : null;
+        final colors = Theme.of(context).colorScheme;
+        final theme = Theme.of(context);
 
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.wb_cloudy_rounded, color: colors.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Weather', style: theme.textTheme.titleMedium),
-              ),
-              if (forecast != null)
-                IconButton(
-                  tooltip: 'Refresh weather',
-                  onPressed: provider.state == LoadState.loading
-                      ? null
-                      : provider.retry,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-            ],
+        return Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Theme.of(context).dividerColor),
           ),
-          const SizedBox(height: 12),
-          Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _cityController,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _searchCity(),
-                  decoration: InputDecoration(
-                    hintText: 'Search a city',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    isDense: true,
-                    filled: true,
-                    fillColor: colors.surfaceContainerHighest,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
+              Row(
+                children: [
+                  Icon(Icons.wb_cloudy_rounded, color: colors.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Weather', style: theme.textTheme.titleMedium),
+                  ),
+                  if (forecast != null)
+                    IconButton(
+                      tooltip: 'Refresh weather',
+                      onPressed: isLoading
+                          ? null
+                          : context.read<WeatherCubit>().retry,
+                      icon: const Icon(Icons.refresh_rounded),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _cityController,
+                      textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _searchCity(),
+                      decoration: InputDecoration(
+                        hintText: 'Search a city',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        isDense: true,
+                        filled: true,
+                        fillColor: colors.surfaceContainerHighest,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    tooltip: 'Search city',
+                    onPressed: _searchCity,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: isLoading
+                      ? null
+                      : context.read<WeatherCubit>().loadCurrentLocation,
+                  icon: const Icon(Icons.my_location_rounded, size: 18),
+                  label: const Text('My location'),
                 ),
               ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: 'Search city',
-                onPressed: _searchCity,
-                icon: const Icon(Icons.arrow_forward_rounded),
-              ),
+              if (isLoading) ...[
+                const SizedBox(height: 14),
+                const LinearProgressIndicator(),
+                if (forecast == null) ...[
+                  const SizedBox(height: 16),
+                  const Center(child: Text('Loading forecast…')),
+                ],
+              ],
+              if (error != null) ...[
+                const SizedBox(height: 14),
+                _WeatherError(
+                  message: error.message,
+                  debugDetails: error.debugDetails,
+                  action: error.locationAction,
+                  onRetry: context.read<WeatherCubit>().retry,
+                  onOpenSettings: context
+                      .read<WeatherCubit>()
+                      .openLocationSettings,
+                ),
+              ],
+              if (state is WeatherCubitInitial ||
+                  state is WeatherCubitEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  'Search for a destination or use your location to see its forecast.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
+              if (forecast != null) ...[
+                const SizedBox(height: 16),
+                _CurrentWeather(forecast: forecast),
+                const SizedBox(height: 18),
+                _WeatherMetrics(forecast: forecast),
+                const SizedBox(height: 20),
+                Text('7-day forecast', style: theme.textTheme.titleMedium),
+                const SizedBox(height: 8),
+                for (var index = 0; index < forecast.days.length; index++)
+                  _ForecastDayRow(
+                    day: forecast.days[index],
+                    isToday: index == 0,
+                  ),
+              ],
             ],
           ),
-          const SizedBox(height: 8),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: provider.state == LoadState.loading
-                  ? null
-                  : provider.loadCurrentLocation,
-              icon: const Icon(Icons.my_location_rounded, size: 18),
-              label: const Text('My location'),
-            ),
-          ),
-          if (provider.state == LoadState.loading) ...[
-            const SizedBox(height: 14),
-            const LinearProgressIndicator(),
-            if (forecast == null) ...[
-              const SizedBox(height: 16),
-              const Center(child: Text('Loading forecast…')),
-            ],
-          ],
-          if (provider.state == LoadState.error) ...[
-            const SizedBox(height: 14),
-            _WeatherError(
-              message: provider.errorMessage ?? 'Couldn’t load weather.',
-              debugDetails: provider.debugDetails,
-              action: provider.locationAction,
-              onRetry: provider.retry,
-              onOpenSettings: provider.openLocationSettings,
-            ),
-          ],
-          if (provider.state == LoadState.empty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'Search for a destination or use your location to see its forecast.',
-              style: theme.textTheme.bodyMedium,
-            ),
-          ],
-          if (forecast != null) ...[
-            const SizedBox(height: 16),
-            _CurrentWeather(forecast: forecast),
-            const SizedBox(height: 18),
-            _WeatherMetrics(forecast: forecast),
-            const SizedBox(height: 20),
-            Text('7-day forecast', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 8),
-            for (var index = 0; index < forecast.days.length; index++)
-              _ForecastDayRow(day: forecast.days[index], isToday: index == 0),
-          ],
-        ],
-      ),
+        );
+      },
     );
   }
 }

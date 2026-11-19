@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
+import '../di/service_locator.dart';
 import '../models/cover_preset.dart';
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/places/presentation/explore_screen.dart';
 import '../../features/places/presentation/places_provider.dart';
-import '../../features/places/data/places_local_data_source.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/state_lab_screen.dart';
 import '../../features/places/presentation/bloc/places_bloc.dart';
@@ -50,10 +50,8 @@ class AppRouter {
       case AppRoutes.explore:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (context) => ChangeNotifierProvider<PlacesProvider>(
-            create: (_) => PlacesProvider(
-              localDataSource: context.read<PlacesLocalDataSource>(),
-            ),
+          builder: (_) => ChangeNotifierProvider<PlacesProvider>(
+            create: (_) => getIt<PlacesProvider>(),
             child: const ExploreScreen(),
           ),
         );
@@ -75,9 +73,10 @@ class AppRouter {
           builder: (_) => MultiBlocProvider(
             providers: [
               BlocProvider<PlacesBloc>(
-                create: (_) => PlacesBloc()..add(const PlacesRefreshed()),
+                create: (_) =>
+                    getIt<PlacesBloc>()..add(const PlacesRefreshed()),
               ),
-              BlocProvider<WeatherCubit>(create: (_) => WeatherCubit()),
+              BlocProvider<WeatherCubit>(create: (_) => getIt<WeatherCubit>()),
             ],
             child: const StreamsLabScreen(),
           ),

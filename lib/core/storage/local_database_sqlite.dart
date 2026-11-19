@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
-import '../../features/auth/domain/local_account.dart';
+import '../../features/auth/data/models/local_account_model.dart';
 import '../../features/places/domain/place.dart';
 import '../../features/trips/domain/trip.dart';
 import 'local_database.dart';
@@ -282,7 +282,7 @@ class SqfliteLocalDatabase implements LocalDatabase {
   }
 
   @override
-  Future<LocalAccount?> findAccount(String email) async {
+  Future<LocalAccountModel?> findAccount(String email) async {
     final database = await _db;
     final rows = await database.query(
       'local_accounts',
@@ -292,7 +292,7 @@ class SqfliteLocalDatabase implements LocalDatabase {
     );
     if (rows.isEmpty) return null;
     final row = rows.first;
-    return LocalAccount(
+    return LocalAccountModel(
       uid: row['uid'] as String,
       name: row['name'] as String,
       email: row['email'] as String,
@@ -302,7 +302,7 @@ class SqfliteLocalDatabase implements LocalDatabase {
   }
 
   @override
-  Future<void> createAccount(LocalAccount account) async {
+  Future<void> createAccount(LocalAccountModel account) async {
     final database = await _db;
     await database.insert('local_accounts', {
       'uid': account.uid,

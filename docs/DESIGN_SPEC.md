@@ -1,4 +1,4 @@
-# TripMate — спецификация дизайна, версия этапов 1–8
+# TripMate — спецификация дизайна, версия этапов 1–12
 
 Документ служит макетом экранов до переноса спецификации в Figma. Все размеры указаны в logical pixels. Основной контент использует SafeArea и допускает масштабирование текста системы до 130%.
 
@@ -115,8 +115,9 @@
 
 - Onboarding Skip сохраняет завершение onboarding и Guest-сеанс; Get started открывает auth по имени маршрута.
 - Continue as guest и локальная auth-форма открывают список поездок; поездки и сессия восстанавливаются при следующем запуске.
-- Trips открывает Explore и Profile через именованные маршруты. Explore использует `FutureBuilder` для начального ответа, а `PlacesProvider` хранит поиск, регионы и избранное.
-- `TripsProvider`, `PlacesProvider`, `UserProvider` и `SettingsProvider` живут через `ChangeNotifierProvider`. SQLite хранит поездки, вещи, избранное и кэш; SharedPreferences хранит настройки и сессию.
+- Trips открывает Explore и Profile через именованные маршруты. Explore использует `FutureBuilder` для начального ответа, а `PlacesProvider` хранит поиск, регионы и избранное через domain use case-ы.
+- `TripsProvider`, `UserProvider` и `SettingsProvider` живут через `ChangeNotifierProvider`; `PlacesBloc` и `WeatherCubit` получают use case-ы. SQLite хранит поездки, вещи, избранное и кэш; SharedPreferences хранит настройки и сессию.
+- `GetIt` регистрирует источники, реализации репозиториев, use case-ы и фабрики состояния до `runApp()`. Presentation не импортирует HTTP, SQLite, Firebase или Geolocator.
 - Нажатие на TripRow передаёт типизированный `Trip` именованному экрану деталей через `onGenerateRoute`.
 - На expanded список и детали остаются двумя панелями; на compact/medium детали открываются отдельным экраном.
 - `Trip`, `PackingItem`, `Place` и `CoverPreset` — иммутабельные модели с `final` полями; для точечного изменения используется ручной `copyWith`. Даты форматируются локальным `trip_utils` через `intl`.

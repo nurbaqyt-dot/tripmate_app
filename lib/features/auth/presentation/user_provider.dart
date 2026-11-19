@@ -1,18 +1,27 @@
 import 'package:flutter/foundation.dart';
 
-import '../../../core/storage/app_preferences.dart';
-import '../data/local_auth_data_source.dart';
 import '../domain/app_user.dart';
+import '../domain/auth_failure.dart';
+import '../domain/usecases/create_local_account.dart';
+import '../domain/usecases/load_user_session.dart';
+import '../domain/usecases/save_user_session.dart';
+import '../domain/usecases/sign_in_local_account.dart';
 
 class UserProvider extends ChangeNotifier {
   UserProvider({
-    required AppPreferences preferences,
-    required LocalAuthDataSource authDataSource,
-  }) : _preferences = preferences,
-       _authDataSource = authDataSource;
+    required CreateLocalAccount createAccount,
+    required SignInLocalAccount signIn,
+    required LoadUserSession loadSession,
+    required SaveUserSession saveSession,
+  }) : _createAccount = createAccount,
+       _signIn = signIn,
+       _loadSession = loadSession,
+       _saveSession = saveSession;
 
-  final AppPreferences _preferences;
-  final LocalAuthDataSource _authDataSource;
+  final CreateLocalAccount _createAccount;
+  final SignInLocalAccount _signIn;
+  final LoadUserSession _loadSession;
+  final SaveUserSession _saveSession;
   AppUser _user = AppUser.guest;
   bool _hasSession = false;
   bool _isLoaded = false;
@@ -23,7 +32,7 @@ class UserProvider extends ChangeNotifier {
 
   Future<void> loadSession() async {
     try {
-      final savedUser = await _preferences.getUserSession();
+      final savedUser = await _loadSession();
       _user = savedUser ?? AppUser.guest;
       _hasSession = savedUser != null;
     } on Object catch (error) {
@@ -39,7 +48,7 @@ class UserProvider extends ChangeNotifier {
     _user = AppUser.guest;
     _hasSession = true;
     notifyListeners();
-    await _preferences.setUserSession(_user);
+    await _saveSession(_user);
   }
 
   Future<String?> createLocalAccount({
@@ -49,14 +58,10 @@ class UserProvider extends ChangeNotifier {
   }) async {
     try {
       await _activate(
-        await _authDataSource.createAccount(
-          name: name,
-          email: email,
-          password: password,
-        ),
+        await _createAccount(name: name, email: email, password: password),
       );
       return null;
-    } on LocalAuthException catch (error) {
+    } on AuthFailure catch (error) {
       return error.message;
     } on Object catch (error) {
       debugPrint('Couldn’t create a local account: $error');
@@ -69,11 +74,9 @@ class UserProvider extends ChangeNotifier {
     required String password,
   }) async {
     try {
-      await _activate(
-        await _authDataSource.signIn(email: email, password: password),
-      );
+      await _activate(await _signIn(email: email, password: password));
       return null;
-    } on LocalAuthException catch (error) {
+    } on AuthFailure catch (error) {
       return error.message;
     } on Object catch (error) {
       debugPrint('Couldn’t sign in to the local account: $error');
@@ -85,13 +88,13 @@ class UserProvider extends ChangeNotifier {
     _user = user;
     _hasSession = true;
     notifyListeners();
-    await _preferences.setUserSession(user);
+    await _saveSession(user);
   }
 
   Future<void> signOut() async {
     _user = AppUser.guest;
     _hasSession = false;
     notifyListeners();
-    await _preferences.setUserSession(null);
+    await _saveSession(null);
   }
 }

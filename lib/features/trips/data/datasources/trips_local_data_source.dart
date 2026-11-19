@@ -1,5 +1,5 @@
-import '../../../core/storage/local_database.dart';
-import '../domain/trip.dart';
+import '../../../../core/storage/local_database.dart';
+import '../../domain/trip.dart';
 
 class TripsLocalDataSource {
   const TripsLocalDataSource(this._database);
