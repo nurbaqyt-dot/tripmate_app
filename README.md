@@ -109,15 +109,15 @@ flutter:
 
 ## План Git-этапов
 
-Первый Git-снимок проекта включает готовые этапы 1–8. Коммит `a1ae289` помечен тегом `block-09-provider`; история начинается с этого снимка, а не изображает отдельные коммиты для более ранних этапов.
+Первый Git-снимок проекта включает готовые этапы 1–8: коммит `a1ae289` с тегом `block-09-provider`. Этап локального хранения уже оформлен отдельной веткой `block-10-storage`, коммитом `bb8d2e9` и merge-коммитом в `main`. История начинается с исходного снимка, а не изображает отдельные коммиты для более ранних этапов.
 
 ```sh
-git switch -c block-10-storage
+git switch -c block-11-weather
 git add .
-git commit -m "feat(storage): persist trips and guest sessions locally"
+git commit -m "feat(weather): load destination forecasts"
 ```
 
-Каждый следующий этап курса можно оформлять отдельной веткой `block-03-null-safety` … `block-19-animations`, затем `final`, с Conventional Commit сообщениями. После этапа 9 и 17 предусмотрены теги `block-09-provider` и `block-18-riverpod`.
+Каждый следующий этап курса оформляйте отдельной веткой `block-11-weather` … `block-19-animations`, затем `final`, с Conventional Commit сообщениями. Тег `block-09-provider` отмечает завершение этапа Provider; в плане также предусмотрен тег `block-18-riverpod` после миграции на Riverpod.
 
 После проверки этапа вернитесь на `main` и объедините ветку:
 
