@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
 import '../models/cover_preset.dart';
@@ -9,12 +10,16 @@ import '../../features/places/presentation/places_provider.dart';
 import '../../features/places/data/places_local_data_source.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/state_lab_screen.dart';
+import '../../features/places/presentation/bloc/places_bloc.dart';
+import '../../features/places/presentation/bloc/places_event.dart';
 import '../../features/trips/presentation/cover_picker_screen.dart';
 import '../../features/trips/domain/trip.dart';
 import '../../features/trips/presentation/new_trip_screen.dart';
 import '../../features/trips/presentation/trip_detail_screen.dart';
 import '../../features/trips/presentation/trip_home_screen.dart';
 import '../../features/weather/presentation/weather_screen.dart';
+import '../../features/streams_lab/presentation/streams_lab_screen.dart';
+import '../../features/weather/presentation/cubit/weather_cubit.dart';
 import 'app_routes.dart';
 
 class AppRouter {
@@ -62,6 +67,19 @@ class AppRouter {
           builder: (_) => WeatherScreen(
             city: weatherArguments.city,
             country: weatherArguments.country,
+          ),
+        );
+      case AppRoutes.streamsLab:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => MultiBlocProvider(
+            providers: [
+              BlocProvider<PlacesBloc>(
+                create: (_) => PlacesBloc()..add(const PlacesRefreshed()),
+              ),
+              BlocProvider<WeatherCubit>(create: (_) => WeatherCubit()),
+            ],
+            child: const StreamsLabScreen(),
           ),
         );
       case AppRoutes.profile:
