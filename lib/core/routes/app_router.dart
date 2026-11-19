@@ -6,6 +6,7 @@ import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/places/presentation/explore_screen.dart';
 import '../../features/places/presentation/places_provider.dart';
+import '../../features/places/data/places_local_data_source.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/state_lab_screen.dart';
 import '../../features/trips/presentation/cover_picker_screen.dart';
@@ -43,8 +44,10 @@ class AppRouter {
       case AppRoutes.explore:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => ChangeNotifierProvider<PlacesProvider>(
-            create: (_) => PlacesProvider(),
+          builder: (context) => ChangeNotifierProvider<PlacesProvider>(
+            create: (_) => PlacesProvider(
+              localDataSource: context.read<PlacesLocalDataSource>(),
+            ),
             child: const ExploreScreen(),
           ),
         );

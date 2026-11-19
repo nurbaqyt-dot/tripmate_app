@@ -1,22 +1,22 @@
 # TripMate — разбор макета и реализации
 
-Документ сравнивает текущую спецификацию `DESIGN_SPEC.md` с Flutter-экранами этапов 1–8. «Макет» здесь означает эту спецификацию; отдельный файл Figma ещё не создавался.
+Документ сравнивает текущую спецификацию `DESIGN_SPEC.md` с Flutter-экранами этапов 1–9. «Макет» здесь означает эту спецификацию; отдельный файл Figma ещё не создавался.
 
 ## Элемент макета → виджет Flutter → отличие и причина
 
 | Экран / элемент макета | Виджет Flutter | Отличие и причина |
 |---|---|---|
-| Onboarding: три фото-страницы, сегменты прогресса | `PageView`, `AnimatedContainer`, `TripPhoto` | Фото загружается из Picsum; при ошибке остаётся цветной градиент. Авторизация появится на этапе 5, поэтому Skip ведёт в Trips. |
+| Onboarding: три фото-страницы, сегменты прогресса | `PageView`, `AnimatedContainer`, `TripPhoto` | Фото загружается из Picsum; при ошибке остаётся цветной градиент. Skip завершает onboarding и сохраняет Guest-сеанс. |
 | Trips: крупный сворачивающийся заголовок | `SliverAppBar.large` | Заголовок закрепляется при прокрутке; текст и безопасные зоны сохраняют системный масштаб. |
 | Trips: ближайшая поездка | `NextUpCard` | Прогресс вычисляется по пунктам `PackingItem`; акцент берётся из `CoverPreset`. |
-| Trips: карточки по месяцам | `TripRow`, `ListView.builder`, `GridView.builder` | Данные строятся из демонстрационного списка, затем фильтруются, сортируются и группируются по месяцу. |
+| Trips: карточки по месяцам | `TripRow`, `ListView.builder`, `GridView.builder`, `TripsProvider` | Демо-поездки загружаются в SQLite один раз; новые записи сортируются и группируются по месяцу. |
 | Trip details: фото и детали поездки | `TripDetailScreen`, `TripPhoto`, `SectionTitle`, `_StatTile` | На medium фото и детали стоят рядом; на expanded список и детали занимают разные панели. |
-| Trip details: список вещей и места | `_ChecklistPreview`, `_PlacesPreview` | Строки создаются из типизированных `PackingItem` и `Place`; пустые коллекции получают короткое сообщение. |
-| Choose cover: восемь пресетов | `CoverPickerScreen`, `CoverPresetTile`, `GridView.builder` | Выбор возвращается в детали через `Navigator.pop`; затем `Trip.copyWith` обновляет обложку в памяти. |
-| Auth: вход, регистрация и гость | `AuthScreen`, `Form`, `AppTextField`, `AlertDialog` | Валидация работает; локальная учётная запись и сессия будут добавлены с хранилищем на этапе 9. |
-| New trip: сведения о поездке | `NewTripScreen`, `AppTextField`, `DropdownButtonFormField`, `showDatePicker` | Форма создаёт `Trip` с UUID и возвращает его в список; до этапа 9 поездка живёт в памяти. |
-| Explore: поиск стран и фильтры | `ExploreScreen`, `FutureBuilder`, `CountryRow`, `PlacesProvider` | API v5 требует ключ; без него показывается локальный демонстрационный список. Поиск ждёт 500 мс, избранное пока хранится в памяти. |
-| Profile: тема, валюта и статистика | `ProfileScreen`, `SettingsProvider`, `Consumer` | Настройки применяются сразу к интерфейсу, но после перезапуска сбрасываются до этапа 9. |
+| Trip details: список вещей и места | `_ChecklistEditor`, `_PlacesPreview` | Пункты можно добавлять, отмечать, переименовывать и удалять; изменения сохраняются вместе с поездкой. Удаление поддерживает Undo. |
+| Choose cover: восемь пресетов | `CoverPickerScreen`, `CoverPresetTile`, `GridView.builder` | Выбор возвращается в детали через `Navigator.pop`; затем `Trip.copyWith` обновляет запись SQLite. |
+| Auth: вход, регистрация и гость | `AuthScreen`, `Form`, `AppTextField`, `UserProvider` | Локальная регистрация и вход сохраняют salted SHA-256 хеш; Guest и пользовательская сессия восстанавливаются при старте. |
+| New trip: сведения о поездке | `NewTripScreen`, `AppTextField`, `DropdownButtonFormField`, `showDatePicker` | Форма создаёт `Trip` с UUID; запись и пункты вещей сохраняются через `TripsLocalDataSource`. |
+| Explore: поиск стран и фильтры | `ExploreScreen`, `FutureBuilder`, `CountryRow`, `PlacesProvider` | Без API-ключа показывается список образцов; избранное и кэш результатов хранятся в SQLite. |
+| Profile: тема, валюта, резервные копии | `ProfileScreen`, `SettingsProvider`, `TripFileService` | Настройки переживают перезапуск; импорт сначала просит подтверждение замены поездок. |
 | State lab: сравнение подходов | `StateLabScreen`, `setState`, `_CounterScope`, `Selector` | Три изолированных счётчика показывают локальное и разделяемое состояние без стороннего ScopedModel. |
 | Фото-обложка и возврат | `TripPhoto`, `Hero`, `GlassButton` | Для карточки в списке работает Hero-переход; возврат расположен поверх фото. |
 
@@ -34,4 +34,4 @@ Onboarding использует `PageView`, чтобы показать три �
 
 На этапе 8 `TripsProvider`, `PlacesProvider`, `UserProvider` и `SettingsProvider` разделили состояние между экранами. На State lab один счётчик показан через `setState`, `InheritedWidget` и Provider. `ScopedModel` пропущен как устаревший пакет; загрузка страны вызывается при создании provider в маршруте, а не напрямую из `initState`.
 
-Демонстрационные данные, избранное, валюта и новая поездка пока живут только в памяти. Локальная учётная запись и SQLite появятся на этапе 9. Так каждый экран показывает текущую тему курса, не маскируя незавершённые функции».
+На этапе 9 поездки и пункты списка сохраняются в SQLite, небольшие настройки и сессия — в `SharedPreferencesAsync`. Есть локальная регистрация, вход и Guest-режим. Из Profile можно экспортировать поездки в JSON и подтвердить замену данных при импорте. Локальная авторизация остаётся учебной до подключения Firebase Auth на финальном этапе».

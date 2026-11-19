@@ -3,21 +3,27 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/state/load_state.dart';
+import '../data/places_local_data_source.dart';
 import '../data/places_api_service.dart';
 import '../domain/place.dart';
 
 class PlacesProvider extends ChangeNotifier {
-  PlacesProvider({PlacesApiService? service})
-    : _service = service ?? PlacesApiService(),
-      _ownsService = service == null {
+  PlacesProvider({
+    PlacesApiService? service,
+    PlacesLocalDataSource? localDataSource,
+  }) : _service = service ?? PlacesApiService(),
+       _ownsService = service == null,
+       _localDataSource = localDataSource {
     _loadFuture = _loadPlaces(query: '');
   }
 
   final PlacesApiService _service;
   final bool _ownsService;
+  final PlacesLocalDataSource? _localDataSource;
   Timer? _searchTimer;
   List<Place> _places = [];
   final Set<String> _favoriteNames = {};
+  final Map<String, Place> _favoritePlaces = {};
   String _query = '';
   String _region = 'All';
   bool _savedOnly = false;
@@ -49,23 +55,66 @@ class PlacesProvider extends ChangeNotifier {
     _errorMessage = null;
     _debugDetails = null;
     try {
+      if (_favoritePlaces.isEmpty && _localDataSource != null) {
+        final favorites = await _localDataSource.getFavorites();
+        _favoritePlaces
+          ..clear()
+          ..addEntries(favorites.map((place) => MapEntry(place.name, place)));
+        _favoriteNames
+          ..clear()
+          ..addAll(_favoritePlaces.keys);
+      }
       _places = await _service.fetchPlaces(query: query);
       _state = _places.isEmpty ? LoadState.empty : LoadState.loaded;
+      final key = query.trim().toLowerCase();
+      if (_localDataSource != null) {
+        try {
+          await _localDataSource.cachePlaces(key, _places);
+        } on Object catch (_) {
+          // A cache failure should not hide a successful API response.
+        }
+      }
       return _places;
     } on PlacesApiException catch (error) {
-      _errorMessage = error.message;
-      _debugDetails = error.debugDetails;
-      _state = LoadState.error;
-      return [];
+      return _useCachedPlaces(query, error.message, error.debugDetails);
     } catch (error) {
-      _errorMessage =
+      const message =
           'Couldn’t load countries. Check your connection and try again.';
-      _debugDetails = kDebugMode ? error.toString() : null;
-      _state = LoadState.error;
-      return [];
+      return _useCachedPlaces(
+        query,
+        message,
+        kDebugMode ? error.toString() : null,
+      );
     } finally {
       notifyListeners();
     }
+  }
+
+  Future<List<Place>> _useCachedPlaces(
+    String query,
+    String message,
+    String? debugDetails,
+  ) async {
+    if (_localDataSource != null) {
+      try {
+        final cached = await _localDataSource.getCachedPlaces(
+          query.trim().toLowerCase(),
+        );
+        if (cached != null) {
+          _places = cached;
+          _state = cached.isEmpty ? LoadState.empty : LoadState.loaded;
+          _errorMessage = null;
+          _debugDetails = null;
+          return _places;
+        }
+      } on Object catch (_) {
+        // Show the network error below if cached data is invalid.
+      }
+    }
+    _errorMessage = message;
+    _debugDetails = debugDetails;
+    _state = LoadState.error;
+    return [];
   }
 
   void updateQuery(String query) {
@@ -90,19 +139,37 @@ class PlacesProvider extends ChangeNotifier {
   }
 
   void toggleFavorite(String placeName) {
-    if (!_favoriteNames.add(placeName)) _favoriteNames.remove(placeName);
+    final place =
+        _favoritePlaces[placeName] ??
+        _places.where((item) => item.name == placeName).firstOrNull;
+    final isFavorite = _favoriteNames.contains(placeName);
+    if (isFavorite) {
+      _favoriteNames.remove(placeName);
+      _favoritePlaces.remove(placeName);
+    } else {
+      _favoriteNames.add(placeName);
+      if (place != null) {
+        _favoritePlaces[placeName] = place;
+      }
+    }
     notifyListeners();
-    _persist();
+    if (place != null) {
+      unawaited(_persistFavorite(place, !isFavorite));
+    }
+  }
+
+  Future<void> _persistFavorite(Place place, bool isFavorite) async {
+    try {
+      await _localDataSource?.setFavorite(place, isFavorite);
+    } on Object catch (error) {
+      debugPrint('Couldn’t save country favorite: $error');
+    }
   }
 
   Future<void> retry() async {
     _loadFuture = _loadPlaces(query: _query.trim());
     notifyListeners();
     await _loadFuture;
-  }
-
-  void _persist() {
-    // TODO block 10: сохранить избранные страны в локальной базе.
   }
 
   @override

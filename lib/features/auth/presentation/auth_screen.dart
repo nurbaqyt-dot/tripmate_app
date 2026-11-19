@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../profile/presentation/settings_provider.dart';
 import 'user_provider.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -15,6 +16,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
@@ -23,9 +25,12 @@ class _AuthScreenState extends State<AuthScreen> {
   final FocusNode _passwordFocus = FocusNode();
   final FocusNode _confirmPasswordFocus = FocusNode();
   bool _isCreatingAccount = false;
+  bool _isSubmitting = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -36,32 +41,38 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-
-    // Блок 6.6: результат формы пока сообщает о демонстрационном режиме.
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Your form is ready'),
-        content: const Text(
-          'The form is validated. Local account creation and saved sessions '
-          'will be added in Block 10.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Not now'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(dialogContext);
-              _openTrips();
-            },
-            child: const Text('Open TripMate'),
-          ),
-        ],
-      ),
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+    final users = context.read<UserProvider>();
+    final error = _isCreatingAccount
+        ? await users.createLocalAccount(
+            name: _nameController.text,
+            email: _emailController.text,
+            password: _passwordController.text,
+          )
+        : await users.signIn(
+            email: _emailController.text,
+            password: _passwordController.text,
+          );
+    if (!mounted) return;
+    if (error != null) {
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = error;
+      });
+      return;
+    }
+    await context.read<SettingsProvider>().completeOnboarding();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRoutes.trips,
+      (route) => false,
     );
   }
 
@@ -71,8 +82,7 @@ class _AuthScreenState extends State<AuthScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Continue as a guest?'),
         content: const Text(
-          'Your demo trips stay in memory until local storage is added in '
-          'Block 10.',
+          'Your trips and settings stay on this device. You can sign in later.',
         ),
         actions: [
           TextButton(
@@ -87,21 +97,24 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
 
-    if (shouldContinue == true && mounted) _openTrips(asGuest: true);
-  }
-
-  void _openTrips({bool asGuest = false}) {
-    final userProvider = context.read<UserProvider>();
-    if (asGuest) {
-      userProvider.continueAsGuest();
-    } else {
-      userProvider.useDemoAccount(_emailController.text);
-    }
+    if (shouldContinue != true || !mounted) return;
+    final settings = context.read<SettingsProvider>();
+    final users = context.read<UserProvider>();
+    await settings.completeOnboarding();
+    await users.continueAsGuest();
+    if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(
       context,
       AppRoutes.trips,
       (route) => false,
     );
+  }
+
+  String? _validateName(String? value) {
+    if (_isCreatingAccount && (value ?? '').trim().isEmpty) {
+      return 'Enter your name';
+    }
+    return null;
   }
 
   String? _validateEmail(String? value) {
@@ -167,11 +180,21 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 8),
                     Text(
                       isCreating
-                          ? 'Keep your travel plans together.'
+                          ? 'Create a local account on this device.'
                           : 'Sign in to pick up where your plans left off.',
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                     const SizedBox(height: 28),
+                    if (isCreating) ...[
+                      AppTextField(
+                        controller: _nameController,
+                        label: 'Name',
+                        validator: _validateName,
+                        textInputAction: TextInputAction.next,
+                        prefixIcon: Icons.person_outline_rounded,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     AppTextField(
                       controller: _emailController,
                       focusNode: _emailFocus,
@@ -208,17 +231,41 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ],
                     const SizedBox(height: 22),
+                    if (_errorMessage != null) ...[
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Text(
+                          _errorMessage!,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                     AppButton(
-                      label: isCreating ? 'Create account' : 'Sign in',
-                      icon: Icons.arrow_forward_rounded,
+                      label: _isSubmitting
+                          ? 'Please wait…'
+                          : isCreating
+                          ? 'Create account'
+                          : 'Sign in',
+                      icon: _isSubmitting ? null : Icons.arrow_forward_rounded,
                       onPressed: _submit,
                     ),
                     const SizedBox(height: 8),
                     Center(
                       child: TextButton(
-                        onPressed: () => setState(
-                          () => _isCreatingAccount = !_isCreatingAccount,
-                        ),
+                        onPressed: () => setState(() {
+                          _isCreatingAccount = !_isCreatingAccount;
+                          _errorMessage = null;
+                        }),
                         child: Text(
                           isCreating
                               ? 'Already have an account? Sign in'

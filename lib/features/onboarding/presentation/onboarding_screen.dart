@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/trip_photo.dart';
-import '../../trips/presentation/trip_home_screen.dart';
+import '../../auth/presentation/user_provider.dart';
+import '../../profile/presentation/settings_provider.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -50,10 +52,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _continue() {
+  Future<void> _continue() async {
     if (_currentPage == _slides.length - 1) {
+      await context.read<SettingsProvider>().completeOnboarding();
+      if (!mounted) return;
       // Блок 5.2: переход к Trips по имени маршрута.
-      Navigator.pushReplacementNamed(context, AppRoutes.auth);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.auth,
+        (route) => false,
+      );
       return;
     }
 
@@ -63,11 +71,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  void _skip() {
-    // Блок 5.1: простой переход через MaterialPageRoute.
-    Navigator.pushReplacement(
+  Future<void> _skip() async {
+    final settings = context.read<SettingsProvider>();
+    final user = context.read<UserProvider>();
+    await settings.completeOnboarding();
+    await user.continueAsGuest();
+    if (!mounted) return;
+    // Block 10: быстрый вход в сохранённый Guest-сеанс.
+    Navigator.pushNamedAndRemoveUntil(
       context,
-      MaterialPageRoute<void>(builder: (_) => const TripHomeScreen()),
+      AppRoutes.trips,
+      (route) => false,
     );
   }
 

@@ -66,12 +66,10 @@ class _TripHomeScreenState extends State<TripHomeScreen> {
     }
 
     // Блок 5.3: передаём Trip и Hero tag в именованный маршрут.
-    final updatedTrip = await Navigator.of(context).pushNamed<Trip>(
+    await Navigator.of(context).pushNamed<Trip>(
       AppRoutes.tripDetails,
       arguments: TripDetailsArguments(trip: trip, heroTag: heroTag),
     );
-    if (!mounted || updatedTrip == null) return;
-    _updateTrip(updatedTrip);
   }
 
   void _closeTrip() {
@@ -82,7 +80,8 @@ class _TripHomeScreenState extends State<TripHomeScreen> {
     // Блок 5.2: форма возвращает модель по именованному маршруту.
     final trip = await Navigator.of(context).pushNamed<Trip>(AppRoutes.newTrip);
     if (!mounted || trip == null) return;
-    context.read<TripsProvider>().addTrip(trip);
+    await context.read<TripsProvider>().addTrip(trip);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${trip.title} added to your trips')),
     );
@@ -204,7 +203,7 @@ class _TripHomeScreenState extends State<TripHomeScreen> {
                             child: LoadStateView(
                               state: LoadState.error,
                               title: 'Couldn’t load your trips.',
-                              message: 'Check your connection and try again.',
+                              message: tripsProvider.errorMessage ?? 'Your saved trips could not be opened. Try again.',
                               onRetry: tripsProvider.loadTrips,
                             ),
                           )
