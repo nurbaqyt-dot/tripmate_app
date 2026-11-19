@@ -11,6 +11,7 @@ import '../../../core/widgets/next_up_card.dart';
 import '../../../core/widgets/section_title.dart';
 import '../../../core/widgets/trip_row.dart';
 import '../../auth/presentation/user_provider.dart';
+import '../../profile/presentation/settings_provider.dart';
 import '../domain/trip.dart';
 import 'trips_provider.dart';
 import 'trip_detail_screen.dart';
@@ -160,6 +161,23 @@ class _TripHomeScreenState extends State<TripHomeScreen> {
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   actions: [
+                    IconButton(
+                      onPressed: () {
+                        final trip = _nextTrip;
+                        Navigator.pushNamed(
+                          context,
+                          AppRoutes.weather,
+                          arguments: WeatherScreenArguments(
+                            city:
+                                trip?.city ??
+                                context.read<SettingsProvider>().lastCity,
+                            country: trip?.country ?? '',
+                          ),
+                        );
+                      },
+                      tooltip: 'Weather forecast',
+                      icon: const Icon(Icons.wb_cloudy_rounded),
+                    ),
                     IconButton(
                       onPressed: () =>
                           Navigator.pushNamed(context, AppRoutes.explore),
