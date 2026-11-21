@@ -20,7 +20,7 @@ class SqfliteLocalDatabase implements LocalDatabase {
     final filePath = path.join(databasePath, 'tripmate_local.db');
     _database = await openDatabase(
       filePath,
-      version: 3,
+      version: 4,
       onConfigure: (database) async {
         await database.execute('PRAGMA foreign_keys = ON');
       },
@@ -74,6 +74,7 @@ class SqfliteLocalDatabase implements LocalDatabase {
         uid TEXT PRIMARY KEY,
         email TEXT NOT NULL UNIQUE,
         name TEXT NOT NULL,
+        phone TEXT NOT NULL DEFAULT '',
         password_salt TEXT NOT NULL,
         password_hash TEXT NOT NULL,
         created_at TEXT NOT NULL
@@ -121,6 +122,11 @@ class SqfliteLocalDatabase implements LocalDatabase {
       );
       await database.execute(
         "ALTER TABLE local_accounts ADD COLUMN created_at TEXT NOT NULL DEFAULT ''",
+      );
+    }
+    if (oldVersion < 4) {
+      await database.execute(
+        "ALTER TABLE local_accounts ADD COLUMN phone TEXT NOT NULL DEFAULT ''",
       );
     }
   }
@@ -296,6 +302,7 @@ class SqfliteLocalDatabase implements LocalDatabase {
       uid: row['uid'] as String,
       name: row['name'] as String,
       email: row['email'] as String,
+      phone: row['phone'] as String? ?? '',
       passwordSalt: row['password_salt'] as String,
       passwordHash: row['password_hash'] as String,
     );
@@ -308,6 +315,7 @@ class SqfliteLocalDatabase implements LocalDatabase {
       'uid': account.uid,
       'email': account.email.toLowerCase(),
       'name': account.name,
+      'phone': account.phone,
       'password_salt': account.passwordSalt,
       'password_hash': account.passwordHash,
       'created_at': DateTime.now().toIso8601String(),

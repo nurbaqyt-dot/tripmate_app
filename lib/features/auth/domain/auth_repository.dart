@@ -5,7 +5,16 @@ abstract interface class AuthRepository {
     required String name,
     required String email,
     required String password,
+    required String phone,
   });
 
   Future<AppUser> signIn({required String email, required String password});
+
+  Future<AppUser?> restoreRemoteSession();
+
+  Future<AppUser> signInWithGoogle();
+
+  Future<void> signOutRemote();
+
+  bool get hasRemoteAuth;
 }

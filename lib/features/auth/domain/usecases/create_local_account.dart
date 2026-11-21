@@ -10,11 +10,13 @@ class CreateLocalAccount {
     required String name,
     required String email,
     required String password,
+    required String phone,
   }) {
     return _repository.createAccount(
       name: name,
       email: email,
       password: password,
+      phone: phone,
     );
   }
 }

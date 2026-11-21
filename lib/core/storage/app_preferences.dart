@@ -67,7 +67,9 @@ class AppPreferences {
         uid: decoded['uid'] as String,
         name: decoded['name'] as String,
         email: decoded['email'] as String,
+        phone: decoded['phone'] as String? ?? '',
         isGuest: decoded['isGuest'] as bool,
+        isRemote: decoded['isRemote'] as bool? ?? false,
       );
     } on FormatException {
       return null;
@@ -87,7 +89,9 @@ class AppPreferences {
         'uid': user.uid,
         'name': user.name,
         'email': user.email,
+        'phone': user.phone,
         'isGuest': user.isGuest,
+        'isRemote': user.isRemote,
       }),
     );
   }

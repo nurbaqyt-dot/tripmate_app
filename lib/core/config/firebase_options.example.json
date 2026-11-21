@@ -1,0 +1,11 @@
+{
+  "FIREBASE_API_KEY": "replace-with-your-firebase-api-key",
+  "FIREBASE_APP_ID": "replace-with-this-platform-app-id",
+  "FIREBASE_MESSAGING_SENDER_ID": "replace-with-your-sender-id",
+  "FIREBASE_PROJECT_ID": "replace-with-your-project-id",
+  "FIREBASE_AUTH_DOMAIN": "your-project-id.firebaseapp.com",
+  "FIREBASE_STORAGE_BUCKET": "your-project-id.firebasestorage.app",
+  "FIREBASE_IOS_BUNDLE_ID": "com.tripmate.app",
+  "GOOGLE_SERVER_CLIENT_ID": "replace-with-your-web-oauth-client-id.apps.googleusercontent.com",
+  "GOOGLE_IOS_CLIENT_ID": "replace-with-your-ios-oauth-client-id.apps.googleusercontent.com"
+}

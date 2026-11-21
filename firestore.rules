@@ -1,0 +1,93 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owns(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function validProfile(uid) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['uid', 'name', 'email', 'phone', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'createdAt'])
+        && data.uid == uid
+        && data.name is string
+        && data.name.size() > 0
+        && data.email is string
+        && data.email == request.auth.token.email
+        && data.phone is string
+        && data.createdAt is timestamp;
+    }
+
+    function validTrip(tripId) {
+      let data = request.resource.data;
+      return data.keys().hasAll([
+          'id', 'title', 'country', 'city', 'startDate', 'endDate',
+          'budget', 'coverId', 'note', 'places'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'country', 'city', 'startDate', 'endDate',
+          'budget', 'coverId', 'note', 'places'
+        ])
+        && data.id == tripId
+        && data.title is string
+        && data.title.size() > 0
+        && data.country is string
+        && data.city is string
+        && data.startDate is string
+        && data.endDate is string
+        && (data.budget is int || data.budget is float)
+        && data.budget > 0
+        && data.coverId is string
+        && (data.note == null || data.note is string)
+        && data.places is list;
+    }
+
+    function validPackingItem(itemId) {
+      let data = request.resource.data;
+      return data.keys().hasAll(['id', 'title', 'category', 'isDone', 'position'])
+        && data.keys().hasOnly(['id', 'title', 'category', 'isDone', 'position'])
+        && data.id == itemId
+        && data.title is string
+        && data.title.size() > 0
+        && data.category in ['clothing', 'documents', 'electronics', 'toiletries', 'other']
+        && data.isDone is bool
+        && data.position is int;
+    }
+
+    function validFavorite() {
+      let data = request.resource.data;
+      return data.keys().hasAll(['name', 'place', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'place', 'updatedAt'])
+        && data.name is string
+        && data.name.size() > 0
+        && data.place is map
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{uid} {
+      allow get: if owns(uid);
+      allow list: if false;
+      allow create, update: if owns(uid) && validProfile(uid);
+      allow delete: if owns(uid);
+
+      match /trips/{tripId} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && validTrip(tripId);
+        allow delete: if owns(uid);
+
+        match /packingItems/{itemId} {
+          allow read: if owns(uid);
+          allow create, update: if owns(uid) && validPackingItem(itemId);
+          allow delete: if owns(uid);
+        }
+      }
+
+      match /favorites/{favoriteId} {
+        allow read: if owns(uid);
+        allow create, update: if owns(uid) && validFavorite();
+        allow delete: if owns(uid);
+      }
+    }
+  }
+}

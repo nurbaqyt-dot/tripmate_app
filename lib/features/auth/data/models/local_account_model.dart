@@ -3,6 +3,7 @@ class LocalAccountModel {
     required this.uid,
     required this.name,
     required this.email,
+    required this.phone,
     required this.passwordSalt,
     required this.passwordHash,
   });
@@ -10,6 +11,7 @@ class LocalAccountModel {
   final String uid;
   final String name;
   final String email;
+  final String phone;
   final String passwordSalt;
   final String passwordHash;
 }
