@@ -1,92 +1,96 @@
-# Clean Architecture в TripMate
+# Архитектура TripMate
 
-Архитектура разделяет правила приложения, способы хранения данных и интерфейс. Направление зависимостей идёт внутрь: `presentation` знает о use case-ах, `domain` задаёт интерфейсы репозиториев, а `data` реализует эти интерфейсы и работает с API и SQLite.
+TripMate разделяет экран, бизнес-правила и способы хранения данных. UI получает состояние через Riverpod; учебные экраны показывают Provider, BLoC и Cubit. Domain не зависит от Flutter-плагинов и сетевых клиентов.
 
-## Слои
+## Слои и направление данных
 
 ```mermaid
-flowchart TD
-  UI[Экран и виджеты] --> State[Provider / BLoC / Cubit]
-  State --> UC[Use case]
-  UC --> RI[Repository interface · domain]
-  RI -. реализация .-> REPO[Repository implementation · data]
-  REPO --> Remote[Remote data source]
-  REPO --> Local[Local data source]
-  Remote --> API[REST Countries / Open-Meteo]
-  Local --> DB[SQLite / preferences]
-  DI[GetIt · composition root] -. создаёт зависимости .-> State
-  DI -. создаёт зависимости .-> REPO
-  DI -. создаёт зависимости .-> Remote
-  DI -. создаёт зависимости .-> Local
+flowchart LR
+  Screen[Экран Flutter] --> Riverpod[Riverpod state]
+  Riverpod --> UseCase[Use case]
+  UseCase --> Contract[Интерфейс repository · domain]
+  Contract -. реализация .-> Repository[Repository · data]
+  Repository --> Local[SQLite / preferences]
+  Repository --> Cloud[Firestore / Firebase Auth]
+  Repository --> API[REST Countries / Open-Meteo]
+  DI[GetIt · composition root] -. собирает .-> Riverpod
+  DI -. собирает .-> Repository
+  DI -. собирает .-> Local
+  DI -. собирает .-> Cloud
 ```
 
-| Слой | Что содержит | Примеры |
-|---|---|---|
-| `domain` | Сущности `Equatable`, интерфейсы репозиториев, ошибки домена и use case-ы | `Trip`, `Place`, `WeatherForecast`, `LoadTrips`, `SearchPlaces` |
-| `data` | Модели ответов, источники данных и реализации интерфейсов | `PlaceModel`, `WeatherForecastModel`, `PlacesRemoteDataSource`, `TripsRepositoryImpl` |
-| `presentation` | Состояние, экраны и взаимодействие с use case-ами | `TripsProvider`, `PlacesBloc`, `WeatherCubit`, `ExploreScreen` |
-| `core/di` | Сборку приложения и регистрацию зависимостей в GetIt | `service_locator.dart` |
+| Слой | Содержимое TripMate |
+|---|---|
+| `domain` | `Trip`, `PackingItem`, `Place`, `WeatherForecast`, repository-интерфейсы, ошибки и use case-ы |
+| `data` | REST/Weather/Firebase data source, SQLite data source, модели JSON, реализации repository |
+| `presentation` | экран, Riverpod state, BLoC/Cubit, формы и виджеты; нет прямых HTTP/SQL/Firebase вызовов |
+| `core/di` | GetIt composition root; регистрирует data source, repository и use case до запуска MaterialApp |
 
-`main()` вызывает `configureDependencies()` один раз. GetIt создаёт долгоживущие API-клиенты, локальную базу, источники и репозитории; use case-ы и состояние экранов создаются фабриками. `app.dart` получает через locator только провайдеры верхнего уровня, а `AppRouter` создаёт состояние экранов Explore и Streams lab.
+`core/state/app_providers.dart` — точка доступа экранов к состоянию Riverpod. Riverpod владеет временем жизни основных контроллеров и наблюдает только нужные значения через `select`. `provider` оставлен для учебного счётчика State lab. BLoC управляет событийным поиском Places, Cubit — загрузкой Weather. GetIt отвечает за сборку зависимостей, а не за состояние экрана.
 
-## Сценарий: Save trip
+## Сценарий Save trip
 
-1. Пользователь нажимает Save в `NewTripScreen`; форма создаёт объект `Trip` и передаёт его в `TripsProvider.addTrip()`.
-2. `TripsProvider` обновляет список для немедленного отображения и вызывает use case `SaveTrip`.
-3. `SaveTrip` зависит от интерфейса `TripsRepository` из `domain`.
-4. GetIt передал use case-у реализацию `TripsRepositoryImpl` из `data`.
-5. Репозиторий вызывает `TripsLocalDataSource`, который обращается к контракту `LocalDatabase`.
-6. На Android/iOS/macOS реализация SQLite сохраняет поездку и её пункты в транзакции. В web preview используется реализация в памяти.
-7. Успешное завершение возвращается по цепочке. Provider уведомляет подписанные виджеты; при ошибке показывает сообщение о несохранённых изменениях.
+1. `NewTripScreen` проверяет форму и возвращает иммутабельный `Trip` по маршруту.
+2. `TripHomeScreen` вызывает `TripsProvider.addTrip`; Riverpod уведомляет экран и передаёт запись use case-у `SaveTrip`.
+3. Use case зависит только от `TripsRepository` из domain.
+4. `TripsRepositoryImpl` выбирает источник по режиму: Guest или локальный аккаунт использует `TripsLocalDataSource`; Firebase-пользователь — `FirestoreTripsRemoteDataSource`.
+5. Локальная реализация сохраняет Trip и packing items транзакцией в SQLite. Удалённая реализация записывает поездку в `users/{uid}/trips/{tripId}`, а пункты списка — во вложенную `packingItems`.
+6. Результат возвращается через repository и use case. Riverpod подписанные экраны показывают обновлённый список. Сбой записи отображается сообщением состояния.
 
 ```mermaid
 sequenceDiagram
   actor User as Пользователь
-  participant Screen as NewTripScreen
-  participant State as TripsProvider
-  participant UseCase as SaveTrip
+  participant UI as NewTripScreen
+  participant State as Riverpod / TripsProvider
+  participant UC as SaveTrip
   participant Repo as TripsRepositoryImpl
-  participant Source as TripsLocalDataSource
-  participant DB as LocalDatabase / SQLite
-  User->>Screen: Save
-  Screen->>State: addTrip(trip)
-  State->>UseCase: call(trip)
-  UseCase->>Repo: saveTrip(trip)
-  Repo->>Source: saveTrip(trip)
-  Source->>DB: сохранить поездку и пункты
-  DB-->>Source: завершено
+  participant Source as SQLite или Firestore source
+  User->>UI: Create trip
+  UI->>State: addTrip(trip)
+  State->>UC: call(trip)
+  UC->>Repo: saveTrip(trip)
+  Repo->>Source: сохранить Trip и packing items
   Source-->>Repo: завершено
-  Repo-->>UseCase: завершено
-  UseCase-->>State: завершено
-  State-->>Screen: уведомить слушателей
+  Repo-->>UC: завершено
+  UC-->>State: завершено
+  State-->>UI: уведомить слушателей
 ```
 
-## Сценарий: поиск страны
+## Auth и синхронизация
 
-`ExploreScreen` отправляет текст в `PlacesProvider`. Provider вызывает `SearchPlaces`; use case использует интерфейс `PlacesRepository`. `PlacesRepositoryImpl` обращается к удалённому источнику, преобразует ответ через `PlaceModel` и кэширует результат через локальный источник. При ошибке сети репозиторий пробует кэш и возвращает доменную `PlacesFailure`, которую Provider отображает как состояние Error. Экран Streams lab использует тот же use case через `PlacesBloc`.
+`FirebaseAuthDataSource` — единственная часть, которая импортирует Firebase Auth, Cloud Firestore и Google Sign-In. `AuthRepositoryImpl` использует удалённый источник, когда Firebase запущен с локальными platform options. Без конфигурации приложение остаётся в автономном режиме: локальная регистрация и Guest работают на устройстве, а Continue with Google показывает, где настроить Firebase.
 
-## Сценарий: погода
+После смены аккаунта `AuthScreen` перечитывает поездки и избранное через те же repository. Поэтому список не показывает кеш предыдущего пользователя. Firestore scope всегда строится по UID из текущего `FirebaseAuth.currentUser`; правила в корне репозитория дополнительно проверяют владельца каждого пути.
 
-`TripWeatherCard` вызывает методы `WeatherCubit`. Cubit использует `GetWeatherForCity` или `GetWeatherForCurrentLocation`. Реализация репозитория объединяет `WeatherRemoteDataSource` и `WeatherLocationDataSource`; модель `WeatherForecastModel` проверяет и переводит JSON Open-Meteo в сущность. В presentation нет импортов `http`, `sqflite` или `geolocator`.
+Если пользователь явно входит из активного Guest-сеанса, `AuthScreen` сначала сохраняет снимки локальных поездок и избранных стран. `MergeGuestTrips` добавляет поездки с ещё не занятыми ID, а `PlacesProvider.syncGuestFavorites` — страны, которых ещё нет по имени. Совпавшие облачные документы остаются прежними. При ошибке частичного upload вход продолжается, исходные локальные записи сохраняются, а повторная попытка пропускает уже синхронизированные элементы.
 
-## Auth и Trips
+## Places и Weather
 
-Auth разделён на `AuthRepository`/`SessionRepository`, use case-ы, локальный источник и `AuthRepositoryImpl`. Хеширование пароля выполняется в реализации репозитория; UI получает `AppUser` и доменную ошибку. Trips разделён на интерфейс, use case-ы, `TripsRepositoryImpl` и SQLite-источник. Экспорт, список резервных копий и импорт также доступны через backup use case-ы; экран Profile не создаёт file-сервис напрямую. `SettingsProvider` продолжает работать с `AppPreferences`, зарегистрированным в GetIt.
+Explore вызывает `SearchPlaces` и `GetFavoritePlaces`. `PlacesRepositoryImpl` преобразует REST Countries v5 через `PlaceModel`, кеширует ответ в SQLite и при сетевой ошибке пробует кеш. Пустой API key включает демонстрационные страны. Избранное хранится локально в Guest или в `users/{uid}/favorites` для Firebase-пользователя.
 
-## Как проверить границу presentation
+`PlacesBloc` показывает цикл `PlacesQueryChanged` / `PlacesRegionSelected` → Loading → Loaded / Empty / Error. `WeatherCubit` вызывает `GetWeatherForCity` или `GetWeatherForCurrentLocation`; repository объединяет Open-Meteo и data source геолокации. В экране поездки город и страна берутся из самой поездки.
 
-Из корня репозитория выполните:
+## Пакеты по этапам курса
+
+- Блоки 6–7: `intl`, `uuid`, `http`, `json_annotation`, `json_serializable`, `build_runner`.
+- Блоки 8–9: `provider`, `path`, `path_provider`, `shared_preferences`, `sqflite`.
+- Блоки 10–12: `geolocator`, `bloc`, `flutter_bloc`, `equatable`, `get_it`.
+- Блок 13–14: `webview_flutter`, `freezed`, `freezed_annotation`.
+- Блоки 16–18: `mocktail`, `integration_test`, `flutter_riverpod`, `riverpod_annotation`, `riverpod_generator`.
+- Финал: `firebase_core`, `firebase_auth`, `cloud_firestore`, `google_sign_in`.
+
+## Проверка границы presentation
 
 ```sh
 grep -RInE 'package:(http|sqflite|cloud_firestore|firebase_auth|geolocator)' lib/features/*/presentation || true
 ```
 
-Пустой результат означает, что presentation-файлы фич не импортируют сетевые, SQL, Firebase или геолокационные пакеты напрямую. Разрешённые импорты идут к use case-ам и доменным типам.
+Успешный результат — пустой вывод. Генерируемые файлы `*.g.dart`, `*.freezed.dart` хранятся в репозитории: сборка использует их напрямую, а после изменения моделей обновляются `dart run build_runner build`.
 
-## Объяснение на защите за 3 минуты
+## Скрипт объяснения на защите — 3 минуты
 
-«Сначала я выделил domain: сущности, интерфейсы репозиториев, ошибки и небольшие use case-ы. Этот слой не выбирает, откуда брать данные. В data находятся реализации репозиториев и источники. Для Places и Weather JSON сначала попадает в data-модель, а затем преобразуется в entity. SQLite и preferences также скрыты за локальными источниками.
+«Сначала я разделил проект на domain, data и presentation. Модель поездки не знает, где лежит база. Экран вызывает Riverpod controller, который передаёт действие use case-у. Use case зависит от repository-интерфейса, а GetIt выбирает конкретную реализацию до запуска приложения.
 
-В presentation остались экран и управление состоянием. Например, на Save экран вызывает TripsProvider, тот вызывает SaveTrip, use case обращается к интерфейсу TripsRepository, а GetIt предоставил реализацию TripsRepositoryImpl. Она передаёт данные в TripsLocalDataSource и SQLite. После записи результат возвращается к Provider, который уведомляет экран.
+Для Guest данные остаются в SQLite. Если включён Firebase и пользователь вошёл в аккаунт, тот же repository переключает поездки и избранные страны на Firestore. UID берётся только из Firebase Auth, а правила Firestore разрешают доступ только владельцу. Firebase-код скрыт в data source, поэтому экран деталей не импортирует Firebase.
 
-GetIt используется в composition root, чтобы собрать зависимости до запуска MaterialApp. Provider хранит состояние поездок и настроек, BLoC демонстрирует события поиска, а Cubit управляет погодой. Поэтому переход с REST на локальный JSON или с SQLite на Firestore можно сделать заменой data-реализации в DI, сохранив контракты и интерфейс пользователя».
+Погода и страны показывают два учебных стиля потокового состояния. PlacesBloc реагирует на события поиска и регионов. WeatherCubit запускает прогноз по названию города или геопозиции. Riverpod хранит общее состояние приложения и слушает только нужные поля. GetIt используется для зависимостей, не для UI-состояния. В State lab рядом показаны setState, InheritedWidget, Provider, BLoC/Cubit и Riverpod».
