@@ -1,4 +1,4 @@
-package com.example.main_project
+package com.tripmate.app
 
 import io.flutter.embedding.android.FlutterActivity
 
