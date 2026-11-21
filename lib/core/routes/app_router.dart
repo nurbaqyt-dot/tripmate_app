@@ -63,9 +63,12 @@ class AppRouter {
             : const WeatherScreenArguments();
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => WeatherScreen(
-            city: weatherArguments.city,
-            country: weatherArguments.country,
+          builder: (_) => BlocProvider<WeatherCubit>(
+            create: (_) => getIt<WeatherCubit>(),
+            child: WeatherScreen(
+              city: weatherArguments.city,
+              country: weatherArguments.country,
+            ),
           ),
         );
       case AppRoutes.streamsLab:
