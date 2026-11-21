@@ -2,14 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../../features/trips/domain/trip.dart';
 import '../theme/app_colors.dart';
+import 'progress_line.dart';
 import 'trip_photo.dart';
 
 /// Строка поездки для списка и двухколоночной сетки.
 class TripRow extends StatelessWidget {
-  const TripRow({required this.trip, required this.onTap, super.key});
+  const TripRow({
+    required this.trip,
+    required this.onTap,
+    this.onEdit,
+    this.onDelete,
+    this.onLongPress,
+    super.key,
+  });
 
   final Trip trip;
   final VoidCallback onTap;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +33,7 @@ class TripRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           borderRadius: BorderRadius.circular(24),
           child: Container(
             padding: const EdgeInsets.all(12),
@@ -71,22 +83,37 @@ class TripRow extends StatelessWidget {
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
                       const SizedBox(height: 8),
-                      Container(
-                        width: 28,
+                      ProgressLine(
+                        value: trip.packingProgress,
+                        color: accent,
                         height: 4,
-                        decoration: BoxDecoration(
-                          color: accent,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                if (onEdit != null || onDelete != null)
+                  PopupMenuButton<String>(
+                    tooltip: 'Trip actions',
+                    onSelected: (action) {
+                      if (action == 'edit') onEdit?.call();
+                      if (action == 'delete') onDelete?.call();
+                    },
+                    itemBuilder: (context) => [
+                      if (onEdit != null)
+                        const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      if (onDelete != null)
+                        const PopupMenuItem(
+                          value: 'delete',
+                          child: Text('Delete'),
+                        ),
+                    ],
+                  )
+                else
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
               ],
             ),
           ),

@@ -67,11 +67,19 @@ class CountryRow extends StatelessWidget {
                 IconButton(
                   onPressed: onFavorite,
                   tooltip: isSaved ? 'Remove from saved' : 'Save country',
-                  icon: Icon(
-                    isSaved ? Icons.star_rounded : Icons.star_outline_rounded,
-                    color: isSaved
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
+                  icon: AnimatedScale(
+                    scale: isSaved ? 1.12 : 1,
+                    duration:
+                        MediaQuery.maybeOf(context)?.disableAnimations == true
+                        ? Duration.zero
+                        : const Duration(milliseconds: 180),
+                    curve: Curves.easeOutBack,
+                    child: Icon(
+                      isSaved ? Icons.star_rounded : Icons.star_outline_rounded,
+                      color: isSaved
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
             ],

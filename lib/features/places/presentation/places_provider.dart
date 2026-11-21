@@ -36,6 +36,7 @@ class PlacesProvider extends ChangeNotifier {
   String? _errorMessage;
   String? _debugDetails;
   int _requestId = 0;
+  int _accountRevision = 0;
   late Future<List<Place>> _loadFuture;
 
   LoadState get state => _state;
@@ -46,6 +47,7 @@ class PlacesProvider extends ChangeNotifier {
   bool get savedOnly => _savedOnly;
   bool get usingSampleData => _usingSampleData;
   Set<String> get favoriteNames => Set<String>.unmodifiable(_favoriteNames);
+  List<Place> get favorites => List<Place>.unmodifiable(_favoritePlaces.values);
   Future<List<Place>> get loadFuture => _loadFuture;
 
   List<Place> get visiblePlaces {
@@ -148,6 +150,47 @@ class PlacesProvider extends ChangeNotifier {
     _loadFuture = _loadPlaces(query: _query.trim());
     notifyListeners();
     await _loadFuture;
+  }
+
+  Future<void> refreshFavorites() async {
+    final revision = _accountRevision;
+    try {
+      final favorites = await _getFavoritePlaces();
+      if (revision != _accountRevision) return;
+      _favoritePlaces
+        ..clear()
+        ..addEntries(favorites.map((place) => MapEntry(place.name, place)));
+      _favoriteNames
+        ..clear()
+        ..addAll(_favoritePlaces.keys);
+      notifyListeners();
+    } on Object catch (error) {
+      debugPrint('Couldn’t refresh saved countries: $error');
+    }
+  }
+
+  /// Removes the previous account's saved countries from the visible state.
+  void beginAccountChange() {
+    _accountRevision++;
+    _requestId++;
+    _favoriteNames.clear();
+    _favoritePlaces.clear();
+    _loadFuture = _loadPlaces(query: _query.trim());
+    notifyListeners();
+  }
+
+  /// Copies device favorites to the signed-in source without replacing matches.
+  Future<void> syncGuestFavorites(List<Place> guestFavorites) async {
+    final revision = _accountRevision;
+    final savedPlaces = await _getFavoritePlaces();
+    if (revision != _accountRevision) return;
+    final savedNames = savedPlaces.map((place) => place.name).toSet();
+    for (final place in guestFavorites) {
+      if (revision != _accountRevision) return;
+      if (savedNames.add(place.name)) {
+        await _setPlaceFavorite(place, isFavorite: true);
+      }
+    }
   }
 
   @override

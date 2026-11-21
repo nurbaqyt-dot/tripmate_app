@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' as riverpod;
 import 'package:provider/provider.dart';
+
+import '../../../core/state/app_providers.dart';
 
 class StateLabScreen extends StatefulWidget {
   const StateLabScreen({super.key});
@@ -37,7 +41,7 @@ class _StateLabScreenState extends State<StateLabScreen> {
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
               children: [
                 Text(
-                  'One value, three ways',
+                  'One idea, five state tools',
                   style: Theme.of(context).textTheme.headlineLarge,
                 ),
                 const SizedBox(height: 8),
@@ -54,6 +58,18 @@ class _StateLabScreenState extends State<StateLabScreen> {
                   value: _providerCounter,
                   child: const _ProviderCounterCard(),
                 ),
+                const SizedBox(height: 12),
+                BlocProvider<_CounterCubit>(
+                  create: (_) => _CounterCubit(),
+                  child: const _BlocCounterCard(),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Riverpod · block 18',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                const _RiverpodLab(),
               ],
             ),
           ),
@@ -213,4 +229,124 @@ class _CounterPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CounterCubit extends Cubit<int> {
+  _CounterCubit() : super(0);
+
+  void increment() => emit(state + 1);
+}
+
+class _BlocCounterCard extends StatelessWidget {
+  const _BlocCounterCard();
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<_CounterCubit, int>(
+    builder: (context, count) => _CounterPanel(
+      title: 'BLoC / Cubit',
+      description: 'A stream sends new state values to subscribed widgets.',
+      count: count,
+      onIncrement: context.read<_CounterCubit>().increment,
+    ),
+  );
+}
+
+class _RiverpodLab extends riverpod.ConsumerWidget {
+  const _RiverpodLab();
+
+  @override
+  Widget build(BuildContext context, riverpod.WidgetRef ref) {
+    ref.listen<int>(riverpodCounterProvider, (previous, next) {
+      if (context.mounted && previous != null && next > previous) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('Riverpod counter: $next')));
+      }
+    });
+
+    final simpleCount = ref.watch(riverpodCounterProvider);
+    final notifierCount = ref.watch(riverpodNotifierCounterProvider);
+    final tripsCount = ref.watch(
+      tripsStateProvider.select((provider) => provider.trips.length),
+    );
+    final firstTrip = ref.watch(
+      tripsStateProvider.select((provider) => provider.trips.firstOrNull),
+    );
+    final progress = firstTrip == null
+        ? 0.0
+        : ref.watch(tripPackingProgressProvider(firstTrip.id));
+    final asyncValue = ref.watch(riverpodFutureProvider);
+    final streamValue = ref.watch(riverpodStreamProvider);
+
+    return Column(
+      children: [
+        _CounterPanel(
+          title: 'StateProvider + listen()',
+          description: 'The listener reports changes without rebuilding the whole screen.',
+          count: simpleCount,
+          onIncrement: () => ref.read(riverpodCounterProvider.notifier).state++,
+        ),
+        const SizedBox(height: 10),
+        _CounterPanel(
+          title: 'StateNotifierProvider',
+          description:
+              'A notifier owns the update method and exposes immutable state.',
+          count: notifierCount,
+          onIncrement: ref
+              .read(riverpodNotifierCounterProvider.notifier)
+              .increment,
+        ),
+        const SizedBox(height: 10),
+        _RiverpodInfoCard(
+          title: 'select() + family + autoDispose',
+          body:
+              '$tripsCount trips · first trip packing is ${(progress * 100).round()}%',
+        ),
+        const SizedBox(height: 10),
+        _RiverpodInfoCard(
+          title: 'FutureProvider',
+          body: asyncValue.when(
+            data: (value) => value,
+            loading: () => 'Loading…',
+            error: (error, _) => 'Failed: $error',
+          ),
+        ),
+        const SizedBox(height: 10),
+        _RiverpodInfoCard(
+          title: 'StreamProvider',
+          body: streamValue.when(
+            data: (value) => 'Latest stream tick: $value',
+            loading: () => 'Waiting for the first event…',
+            error: (error, _) => 'Failed: $error',
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _RiverpodInfoCard extends StatelessWidget {
+  const _RiverpodInfoCard({required this.title, required this.body});
+
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: Theme.of(context).dividerColor),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(body, style: Theme.of(context).textTheme.bodyMedium),
+      ],
+    ),
+  );
 }

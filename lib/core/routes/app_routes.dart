@@ -12,6 +12,8 @@ class AppRoutes {
   static const String streamsLab = '/streams-lab';
   static const String profile = '/profile';
   static const String stateLab = '/state-lab';
+  static const String keysLab = '/keys-lab';
+  static const String documents = '/documents';
   static const String tripDetails = '/trip-details';
   static const String chooseCover = '/choose-cover';
 }

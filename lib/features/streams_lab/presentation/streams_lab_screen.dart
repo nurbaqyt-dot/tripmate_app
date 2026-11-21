@@ -3,26 +3,27 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/state/app_providers.dart';
 import '../../../core/widgets/section_title.dart';
 import '../../../features/places/domain/place.dart';
 import '../../../features/places/presentation/bloc/places_bloc.dart';
 import '../../../features/places/presentation/bloc/places_event.dart';
 import '../../../features/places/presentation/bloc/places_state.dart';
-import '../../../features/profile/presentation/settings_provider.dart';
 import '../../../features/weather/domain/weather_forecast.dart';
 import '../../../features/weather/presentation/cubit/weather_cubit.dart';
 import '../../../features/weather/presentation/cubit/weather_cubit_state.dart';
 import '../../../features/weather/presentation/weather_icons.dart';
 
-class StreamsLabScreen extends StatefulWidget {
+class StreamsLabScreen extends ConsumerStatefulWidget {
   const StreamsLabScreen({super.key});
 
   @override
-  State<StreamsLabScreen> createState() => _StreamsLabScreenState();
+  ConsumerState<StreamsLabScreen> createState() => _StreamsLabScreenState();
 }
 
-class _StreamsLabScreenState extends State<StreamsLabScreen> {
+class _StreamsLabScreenState extends ConsumerState<StreamsLabScreen> {
   static const List<String> _regions = [
     'All',
     'Europe',
@@ -41,7 +42,7 @@ class _StreamsLabScreenState extends State<StreamsLabScreen> {
     super.didChangeDependencies();
     if (_weatherCityInitialized) return;
     _weatherCityInitialized = true;
-    final savedCity = context.read<SettingsProvider>().lastCity;
+    final savedCity = ref.read(settingsStateProvider).lastCity;
     _weatherCityController.text = savedCity.isEmpty
         ? 'Tokyo, Japan'
         : savedCity;

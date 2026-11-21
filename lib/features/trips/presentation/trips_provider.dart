@@ -8,6 +8,7 @@ import '../domain/usecases/export_trip_backup.dart';
 import '../domain/usecases/import_trip_backup.dart';
 import '../domain/usecases/list_trip_backups.dart';
 import '../domain/usecases/load_trips.dart';
+import '../domain/usecases/merge_guest_trips.dart';
 import '../domain/usecases/replace_trips.dart';
 import '../domain/usecases/save_trip.dart';
 
@@ -20,13 +21,15 @@ class TripsProvider extends ChangeNotifier {
     required ExportTripBackup exportTripBackup,
     required ListTripBackups listTripBackups,
     required ImportTripBackup importTripBackup,
+    required MergeGuestTrips mergeGuestTrips,
   }) : _loadTrips = loadTrips,
        _saveTrip = saveTrip,
        _deleteTrip = deleteTrip,
        _replaceTrips = replaceTrips,
        _exportTripBackup = exportTripBackup,
        _listTripBackups = listTripBackups,
-       _importTripBackup = importTripBackup;
+       _importTripBackup = importTripBackup,
+       _mergeGuestTrips = mergeGuestTrips;
 
   final LoadTrips _loadTrips;
   final SaveTrip _saveTrip;
@@ -35,24 +38,41 @@ class TripsProvider extends ChangeNotifier {
   final ExportTripBackup _exportTripBackup;
   final ListTripBackups _listTripBackups;
   final ImportTripBackup _importTripBackup;
+  final MergeGuestTrips _mergeGuestTrips;
   List<Trip> _trips = [];
   LoadState _state = LoadState.loading;
   String? _errorMessage;
   Future<void> _writeQueue = Future<void>.value();
+  int _loadRevision = 0;
+  int _accountRevision = 0;
 
   List<Trip> get trips => List<Trip>.unmodifiable(_trips);
   LoadState get state => _state;
   String? get errorMessage => _errorMessage;
 
+  /// Hides the previous account's in-memory trips while the new source loads.
+  void beginAccountChange() {
+    _accountRevision++;
+    _loadRevision++;
+    _trips = [];
+    _state = LoadState.loading;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   Future<void> loadTrips() async {
+    final revision = ++_loadRevision;
     _state = LoadState.loading;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      _trips = await _loadTrips();
+      final loadedTrips = await _loadTrips();
+      if (revision != _loadRevision) return;
+      _trips = loadedTrips;
       _state = _trips.isEmpty ? LoadState.empty : LoadState.loaded;
     } on Object catch (error) {
+      if (revision != _loadRevision) return;
       debugPrint('Couldn’t read local trips: $error');
       _errorMessage = 'Your saved trips could not be opened. Try again.';
       _state = LoadState.error;
@@ -89,6 +109,17 @@ class TripsProvider extends ChangeNotifier {
     _state = _trips.isEmpty ? LoadState.empty : LoadState.loaded;
     notifyListeners();
     await _persist(() => _replaceTrips(_trips));
+  }
+
+  Future<void> syncGuestTrips(List<Trip> guestTrips) =>
+      _mergeGuestTripsForCurrentAccount(guestTrips, _accountRevision);
+
+  Future<void> _mergeGuestTripsForCurrentAccount(
+    List<Trip> guestTrips,
+    int revision,
+  ) async {
+    if (revision != _accountRevision) return;
+    await _mergeGuestTrips(guestTrips);
   }
 
   Future<String> exportBackup() => _exportTripBackup(trips);

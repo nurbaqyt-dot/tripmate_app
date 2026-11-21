@@ -1,23 +1,43 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/state/app_providers.dart';
+import '../../../core/widgets/adaptive_scaffold.dart';
 import '../../../core/widgets/app_button.dart';
-import '../../auth/presentation/user_provider.dart';
+import '../../../core/widgets/app_sheet.dart';
+import '../../../core/widgets/next_up_card.dart';
+import '../../../core/widgets/section_title.dart';
+import '../../../core/widgets/stat_tile.dart';
+import '../../../core/widgets/trip_row.dart';
 import '../../trips/domain/trip_backup.dart';
 import '../../trips/presentation/trips_provider.dart';
-import 'settings_provider.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final user = context.watch<UserProvider>().user;
-    final settings = context.watch<SettingsProvider>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(userStateProvider).user;
+    final settings = ref.watch(settingsStateProvider);
+    final trips = ref.watch(tripsStateProvider).trips;
+    final savedCountries = ref.watch(placesStateProvider).favoriteNames.length;
+    final packedCount = trips.fold<int>(
+      0,
+      (total, trip) =>
+          total + trip.packingItems.where((item) => item.isDone).length,
+    );
+    final upcomingTrips = trips.where((trip) => trip.isUpcoming).toList()
+      ..sort((first, second) => first.startDate.compareTo(second.startDate));
+    final nextTrip = upcomingTrips.firstOrNull;
     final theme = Theme.of(context);
 
-    return Scaffold(
+    return AdaptiveScaffold(
+      selectedIndex: 3,
+      onDestinationSelected: (index) => navigateToMainSection(context, index),
       appBar: AppBar(
         title: const Text('Profile'),
         leading: IconButton(
@@ -62,7 +82,11 @@ class ProfileScreen extends StatelessWidget {
                             Text(user.email, style: theme.textTheme.bodyMedium),
                             const SizedBox(height: 4),
                             Text(
-                              user.isGuest ? 'Guest mode' : 'Local account',
+                              user.isGuest
+                                  ? 'Guest mode'
+                                  : user.isRemote
+                                  ? 'Synced account'
+                                  : 'Local account',
                               style: theme.textTheme.labelMedium?.copyWith(
                                 color: theme.colorScheme.primary,
                               ),
@@ -73,14 +97,109 @@ class ProfileScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
-                Consumer<TripsProvider>(
-                  builder: (context, trips, _) => _ProfileStat(
-                    label: 'Trips planned',
-                    value: '${trips.trips.length}',
-                    icon: Icons.luggage_outlined,
+                if (user.isGuest) ...[
+                  const SizedBox(height: 12),
+                  Material(
+                    color: theme.colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(20),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        AppRoutes.auth,
+                        arguments: true,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.cloud_sync_rounded,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Sign in to sync your trips',
+                                    style: theme.textTheme.titleMedium,
+                                  ),
+                                  Text(
+                                    'Create an account to keep your plans in the cloud.',
+                                    style: theme.textTheme.bodyMedium,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(Icons.chevron_right_rounded),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
+                ],
+                const SizedBox(height: 18),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final columns = constraints.maxWidth >= 600 ? 3 : 2;
+                    final width =
+                        (constraints.maxWidth - (columns - 1) * 10) / columns;
+                    return Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        SizedBox(
+                          width: width,
+                          child: StatTile(
+                            icon: Icons.luggage_outlined,
+                            label: 'Trips',
+                            value: '${trips.length}',
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: StatTile(
+                            icon: Icons.public_rounded,
+                            label: 'Countries',
+                            value: '$savedCountries',
+                          ),
+                        ),
+                        SizedBox(
+                          width: width,
+                          child: StatTile(
+                            icon: Icons.check_circle_outline_rounded,
+                            label: 'Packed',
+                            value: '$packedCount',
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
+                if (nextTrip != null) ...[
+                  const SizedBox(height: 22),
+                  const SectionTitle(title: 'Next up'),
+                  const SizedBox(height: 10),
+                  NextUpCard(
+                    trip: nextTrip,
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.tripDetails,
+                      arguments: TripDetailsArguments(trip: nextTrip),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TripRow(
+                    trip: nextTrip,
+                    onTap: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.tripDetails,
+                      arguments: TripDetailsArguments(trip: nextTrip),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 Text('Appearance', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 12),
@@ -107,18 +226,16 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: 22),
                 Text('Currency', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 12),
-                Consumer<SettingsProvider>(
-                  builder: (context, currentSettings, _) => Wrap(
-                    spacing: 8,
-                    children: ['USD', 'EUR', 'KZT'].map((currency) {
-                      return ChoiceChip(
-                        label: Text(currency),
-                        selected: currentSettings.currency == currency,
-                        onSelected: (_) =>
-                            currentSettings.setCurrency(currency),
-                      );
-                    }).toList(),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  children: ['USD', 'EUR', 'KZT'].map((currency) {
+                    return ChoiceChip(
+                      label: Text(currency),
+                      selected: settings.currency == currency,
+                      onSelected: (_) =>
+                          ref.read(settingsStateProvider).setCurrency(currency),
+                    );
+                  }).toList(),
                 ),
                 const SizedBox(height: 24),
                 Text('Your data', style: theme.textTheme.titleLarge),
@@ -129,17 +246,17 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 AppButton(
-                  label: 'Export trips to JSON',
+                  label: 'Preview and export JSON',
                   style: AppButtonStyle.secondary,
-                  icon: Icons.download_rounded,
-                  onPressed: () => _exportTrips(context),
+                  icon: Icons.data_object_rounded,
+                  onPressed: () => _showExportPreview(context, ref),
                 ),
                 const SizedBox(height: 10),
                 AppButton(
                   label: 'Import a JSON backup',
                   style: AppButtonStyle.secondary,
                   icon: Icons.upload_file_rounded,
-                  onPressed: () => _importTrips(context),
+                  onPressed: () => _importTrips(context, ref),
                 ),
                 const SizedBox(height: 28),
                 AppButton(
@@ -149,19 +266,73 @@ class ProfileScreen extends StatelessWidget {
                   onPressed: () =>
                       Navigator.pushNamed(context, AppRoutes.stateLab),
                 ),
+                const SizedBox(height: 10),
+                AppButton(
+                  label: 'Keys lab',
+                  style: AppButtonStyle.secondary,
+                  icon: Icons.key_rounded,
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.keysLab),
+                ),
+                const SizedBox(height: 10),
+                AppButton(
+                  label: 'Streams lab',
+                  style: AppButtonStyle.secondary,
+                  icon: Icons.account_tree_rounded,
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.streamsLab),
+                ),
                 const SizedBox(height: 14),
                 TextButton.icon(
                   onPressed: () async {
-                    await context.read<UserProvider>().signOut();
+                    final users = ref.read(userStateProvider);
+                    final navigator = Navigator.of(context);
+                    final shouldSignOut = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('Sign out?'),
+                        content: Text(
+                          user.isGuest ? 'Your trips stay on this device.' : 'You can sign in again to access your saved plans.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                            child: const Text('Cancel'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext, true),
+                            style: TextButton.styleFrom(
+                              foregroundColor: theme.colorScheme.error,
+                            ),
+                            child: const Text('Sign out'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (shouldSignOut != true || !context.mounted) return;
+                    await users.signOut();
                     if (!context.mounted) return;
-                    Navigator.pushNamedAndRemoveUntil(
-                      context,
+                    navigator.pushNamedAndRemoveUntil(
                       AppRoutes.auth,
                       (route) => false,
                     );
                   },
-                  icon: const Icon(Icons.logout_rounded),
+                  icon: Icon(
+                    Icons.logout_rounded,
+                    color: theme.colorScheme.error,
+                  ),
                   label: const Text('Sign out'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.error,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Center(
+                  child: Text(
+                    'TripMate · ${ref.watch(appVersionProvider)}',
+                    style: theme.textTheme.labelMedium,
+                  ),
                 ),
               ],
             ),
@@ -172,27 +343,114 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-Future<void> _exportTrips(BuildContext context) async {
+Future<void> _showExportPreview(BuildContext context, WidgetRef ref) async {
+  final trips = ref.read(tripsStateProvider);
+  final messenger = ScaffoldMessenger.of(context);
+  final now = DateTime.now();
+  final content = {
+    'schemaVersion': 1,
+    'exportedAt': now.toIso8601String(),
+    'trips': trips.trips.map((trip) => trip.toJson()).toList(),
+  };
+  final json = const JsonEncoder.withIndent('  ').convert(content);
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheetContext) => SafeArea(
+      child: AppSheet(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Export trips',
+              style: Theme.of(sheetContext).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Copy this backup or save a JSON file to this device.',
+              style: Theme.of(sheetContext).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 14),
+            Container(
+              height: MediaQuery.sizeOf(sheetContext).height * 0.34,
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Theme.of(sheetContext)
+                    .colorScheme
+                    .surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: SingleChildScrollView(
+                child: SelectableText(
+                  json,
+                  style: Theme.of(sheetContext).textTheme.bodySmall
+                      ?.copyWith(fontFamily: 'monospace'),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppButton(
+              label: 'Copy JSON',
+              icon: Icons.copy_rounded,
+              onPressed: () async {
+                final sheetNavigator = Navigator.of(sheetContext);
+                await Clipboard.setData(ClipboardData(text: json));
+                if (!context.mounted || !sheetContext.mounted) return;
+                sheetNavigator.pop();
+                messenger.showSnackBar(
+                  const SnackBar(content: Text('Trip backup copied.')),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            AppButton(
+              label: 'Save JSON file',
+              style: AppButtonStyle.secondary,
+              icon: Icons.download_rounded,
+              onPressed: () async {
+                final sheetNavigator = Navigator.of(sheetContext);
+                if (!sheetContext.mounted || !context.mounted) return;
+                sheetNavigator.pop();
+                await _saveTripFile(context, trips, messenger);
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _saveTripFile(
+  BuildContext context,
+  TripsProvider trips,
+  ScaffoldMessengerState messenger,
+) async {
   try {
-    final path = await context.read<TripsProvider>().exportBackup();
+    final path = await trips.exportBackup();
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Backup saved: $path')));
+    messenger.showSnackBar(SnackBar(content: Text('Backup saved: $path')));
   } on Object catch (error) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Couldn’t export trips: $error')));
+    messenger.showSnackBar(
+      SnackBar(content: Text('Couldn’t export trips: $error')),
+    );
   }
 }
 
-Future<void> _importTrips(BuildContext context) async {
+Future<void> _importTrips(BuildContext context, WidgetRef ref) async {
+  final trips = ref.read(tripsStateProvider);
+  final messenger = ScaffoldMessenger.of(context);
   List<TripBackup> backups;
   try {
-    backups = await context.read<TripsProvider>().listBackups();
+    backups = await trips.listBackups();
   } on Object catch (error) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Couldn’t find backups: $error')));
+    messenger.showSnackBar(
+      SnackBar(content: Text('Couldn’t find backups: $error')),
+    );
     return;
   }
   if (!context.mounted) return;
@@ -232,9 +490,7 @@ Future<void> _importTrips(BuildContext context) async {
   if (!context.mounted || selected == null) return;
 
   try {
-    final imported = await context.read<TripsProvider>().importBackup(
-      selected.path,
-    );
+    final imported = await trips.importBackup(selected.path);
     if (!context.mounted) return;
     final shouldReplace = await showDialog<bool>(
       context: context,
@@ -242,7 +498,7 @@ Future<void> _importTrips(BuildContext context) async {
         title: const Text('Replace current trips?'),
         content: Text(
           'This backup contains ${imported.length} trips. It will replace '
-          'the ${context.read<TripsProvider>().trips.length} trips on this device.',
+          'the ${trips.trips.length} trips on this device.',
         ),
         actions: [
           TextButton(
@@ -257,54 +513,20 @@ Future<void> _importTrips(BuildContext context) async {
       ),
     );
     if (shouldReplace != true || !context.mounted) return;
-    await context.read<TripsProvider>().replaceTrips(imported);
+    await trips.replaceTrips(imported);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(content: Text('Imported ${imported.length} trips')),
     );
   } on Object catch (error) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(content: Text('Couldn’t import this backup: $error')),
     );
   }
 }
 
-class _ProfileStat extends StatelessWidget {
-  const _ProfileStat({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  final String label;
-  final String value;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Theme.of(context).dividerColor),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
-          ),
-          Text(value, style: Theme.of(context).textTheme.titleLarge),
-        ],
-      ),
-    );
-  }
-}
-
-class _ThemeChoice extends StatelessWidget {
+class _ThemeChoice extends ConsumerWidget {
   const _ThemeChoice({
     required this.label,
     required this.mode,
@@ -316,11 +538,11 @@ class _ThemeChoice extends StatelessWidget {
   final ThemeMode selectedMode;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ChoiceChip(
       label: Text(label),
       selected: mode == selectedMode,
-      onSelected: (_) => context.read<SettingsProvider>().setThemeMode(mode),
+      onSelected: (_) => ref.read(settingsStateProvider).setThemeMode(mode),
     );
   }
 }

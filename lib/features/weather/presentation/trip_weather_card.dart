@@ -2,26 +2,27 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/state/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../profile/presentation/settings_provider.dart';
 import '../domain/weather_failure.dart';
 import '../domain/weather_forecast.dart';
 import 'cubit/weather_cubit.dart';
 import 'cubit/weather_cubit_state.dart';
 import 'weather_icons.dart';
 
-class TripWeatherCard extends StatefulWidget {
+class TripWeatherCard extends ConsumerStatefulWidget {
   const TripWeatherCard({required this.city, required this.country, super.key});
 
   final String city;
   final String country;
 
   @override
-  State<TripWeatherCard> createState() => _TripWeatherCardState();
+  ConsumerState<TripWeatherCard> createState() => _TripWeatherCardState();
 }
 
-class _TripWeatherCardState extends State<TripWeatherCard> {
+class _TripWeatherCardState extends ConsumerState<TripWeatherCard> {
   late final TextEditingController _cityController;
   String? _loadedDestination;
 
@@ -84,11 +85,12 @@ class _TripWeatherCardState extends State<TripWeatherCard> {
   Widget build(BuildContext context) {
     return BlocConsumer<WeatherCubit, WeatherCubitState>(
       listener: (context, state) {
-        if (state is WeatherCubitLoaded &&
+        if (context.mounted &&
+            state is WeatherCubitLoaded &&
             state.forecast.locationLabel.isNotEmpty) {
-          context.read<SettingsProvider>().setLastCity(
-            state.forecast.locationLabel,
-          );
+          ref
+              .read(settingsStateProvider)
+              .setLastCity(state.forecast.locationLabel);
         }
       },
       builder: (context, state) {

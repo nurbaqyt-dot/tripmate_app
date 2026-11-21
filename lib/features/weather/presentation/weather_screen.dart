@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/adaptive_scaffold.dart';
 import 'trip_weather_card.dart';
 
 class WeatherScreen extends StatelessWidget {
@@ -10,7 +11,9 @@ class WeatherScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return AdaptiveScaffold(
+      selectedIndex: 2,
+      onDestinationSelected: (index) => navigateToMainSection(context, index),
       appBar: AppBar(
         title: const Text('Weather'),
         leading: IconButton(

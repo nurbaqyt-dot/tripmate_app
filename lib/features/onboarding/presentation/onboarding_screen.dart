@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/state/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/cascade_reveal.dart';
 import '../../../core/widgets/trip_photo.dart';
-import '../../auth/presentation/user_provider.dart';
-import '../../profile/presentation/settings_provider.dart';
 
-class OnboardingScreen extends StatefulWidget {
+class OnboardingScreen extends ConsumerStatefulWidget {
   const OnboardingScreen({super.key});
 
   @override
-  State<OnboardingScreen> createState() => _OnboardingScreenState();
+  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
 }
 
-class _OnboardingScreenState extends State<OnboardingScreen> {
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
@@ -54,7 +54,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _continue() async {
     if (_currentPage == _slides.length - 1) {
-      await context.read<SettingsProvider>().completeOnboarding();
+      await ref.read(settingsStateProvider).completeOnboarding();
       if (!mounted) return;
       // Блок 5.2: переход к Trips по имени маршрута.
       Navigator.pushNamedAndRemoveUntil(
@@ -66,22 +66,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
 
     _pageController.nextPage(
-      duration: const Duration(milliseconds: 320),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
       curve: Curves.easeOutCubic,
     );
   }
 
   Future<void> _skip() async {
-    final settings = context.read<SettingsProvider>();
-    final user = context.read<UserProvider>();
+    final settings = ref.read(settingsStateProvider);
     await settings.completeOnboarding();
-    await user.continueAsGuest();
     if (!mounted) return;
-    // Block 10: быстрый вход в сохранённый Guest-сеанс.
     Navigator.pushNamedAndRemoveUntil(
       context,
-      AppRoutes.trips,
+      AppRoutes.auth,
       (route) => false,
+      arguments: true,
     );
   }
 
@@ -171,27 +171,38 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          _slides[_currentPage]['title']!,
-                          style: Theme.of(context).textTheme.displayLarge
-                              ?.copyWith(color: AppColors.imageForeground),
+                        CascadeReveal(
+                          key: ValueKey('onboarding-title-$_currentPage'),
+                          child: Text(
+                            _slides[_currentPage]['title']!,
+                            style: Theme.of(context).textTheme.displayLarge
+                                ?.copyWith(color: AppColors.imageForeground),
+                          ),
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          _slides[_currentPage]['description']!,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(
-                                color: AppColors.imageSecondaryText,
-                                fontSize: 16,
-                              ),
+                        CascadeReveal(
+                          key: ValueKey('onboarding-description-$_currentPage'),
+                          index: 1,
+                          child: Text(
+                            _slides[_currentPage]['description']!,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: AppColors.imageSecondaryText,
+                                  fontSize: 16,
+                                ),
+                          ),
                         ),
                         SizedBox(height: isCompactHeight ? 20 : 28),
-                        AppButton(
-                          label: _currentPage == _slides.length - 1
-                              ? 'Get started'
-                              : 'Continue',
-                          icon: Icons.arrow_forward_rounded,
-                          onPressed: _continue,
+                        CascadeReveal(
+                          key: ValueKey('onboarding-button-$_currentPage'),
+                          index: 2,
+                          child: AppButton(
+                            label: _currentPage == _slides.length - 1
+                                ? 'Get started'
+                                : 'Continue',
+                            icon: Icons.arrow_forward_rounded,
+                            onPressed: _continue,
+                          ),
                         ),
                       ],
                     ),

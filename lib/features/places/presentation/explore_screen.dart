@@ -1,22 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/state/app_providers.dart';
 import '../../../core/state/load_state.dart';
+import '../../../core/widgets/adaptive_scaffold.dart';
+import '../../../core/widgets/app_sheet.dart';
 import '../../../core/widgets/country_row.dart';
 import '../../../core/widgets/load_state_view.dart';
 import '../domain/place.dart';
 import 'places_provider.dart';
+import '../../trips/domain/trip.dart';
 
-class ExploreScreen extends StatefulWidget {
+class ExploreScreen extends ConsumerStatefulWidget {
   const ExploreScreen({super.key});
 
   @override
-  State<ExploreScreen> createState() => _ExploreScreenState();
+  ConsumerState<ExploreScreen> createState() => _ExploreScreenState();
 }
 
-class _ExploreScreenState extends State<ExploreScreen> {
+class _ExploreScreenState extends ConsumerState<ExploreScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   static const List<String> _regions = [
@@ -35,23 +39,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _showPlaceDetails(Place place) {
-    final placesProvider = context.read<PlacesProvider>();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => ChangeNotifierProvider<PlacesProvider>.value(
-        value: placesProvider,
-        child: _PlaceDetailsSheet(place: place),
-      ),
+      builder: (context) => _PlaceDetailsSheet(place: place),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final places = context.watch<PlacesProvider>();
+    final places = ref.watch(placesStateProvider);
 
-    return Scaffold(
+    return AdaptiveScaffold(
+      selectedIndex: 1,
+      onDestinationSelected: (index) => navigateToMainSection(context, index),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -229,19 +231,18 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 }
 
-class _PlaceDetailsSheet extends StatelessWidget {
+class _PlaceDetailsSheet extends ConsumerWidget {
   const _PlaceDetailsSheet({required this.place});
 
   final Place place;
 
   @override
-  Widget build(BuildContext context) {
-    final provider = context.watch<PlacesProvider>();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = ref.watch(placesStateProvider);
     final isSaved = provider.favoriteNames.contains(place.name);
 
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
+      child: AppSheet(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -288,9 +289,63 @@ class _PlaceDetailsSheet extends StatelessWidget {
                   : NumberFormat.decimalPattern('en_US')
                         .format(place.population),
             ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => _addToTrip(context, ref),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add to trip'),
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _addToTrip(BuildContext context, WidgetRef ref) async {
+    final tripState = ref.read(tripsStateProvider);
+    final trips = tripState.trips;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    if (trips.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Create a trip before adding places.')),
+      );
+      return;
+    }
+    final selectedTrip = await showDialog<Trip>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Add this place to…'),
+        children: trips
+            .map(
+              (trip) => SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, trip),
+                child: Text('${trip.title} · ${trip.city}'),
+              ),
+            )
+            .toList(),
+      ),
+    );
+    if (selectedTrip == null || !context.mounted) return;
+    final alreadySaved = selectedTrip.places.any(
+      (item) => item.name == place.name,
+    );
+    if (alreadySaved) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('${place.name} is already on this trip.')),
+      );
+      return;
+    }
+    await tripState.updateTrip(
+      selectedTrip.copyWith(places: [...selectedTrip.places, place]),
+    );
+    if (!context.mounted) return;
+    navigator.pop();
+    messenger.showSnackBar(
+      SnackBar(content: Text('${place.name} added to ${selectedTrip.title}.')),
     );
   }
 }

@@ -13,9 +13,12 @@ class AppTextField extends StatelessWidget {
     this.textInputAction,
     this.inputFormatters,
     this.prefixIcon,
+    this.suffixIcon,
+    this.onChanged,
     this.obscureText = false,
     this.readOnly = false,
     this.maxLines = 1,
+    this.maxLength,
     this.onTap,
     super.key,
   });
@@ -29,9 +32,12 @@ class AppTextField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final List<TextInputFormatter>? inputFormatters;
   final IconData? prefixIcon;
+  final Widget? suffixIcon;
+  final ValueChanged<String>? onChanged;
   final bool obscureText;
   final bool readOnly;
   final int maxLines;
+  final int? maxLength;
   final VoidCallback? onTap;
 
   @override
@@ -48,7 +54,9 @@ class AppTextField extends StatelessWidget {
       obscureText: obscureText,
       readOnly: readOnly,
       maxLines: obscureText ? 1 : maxLines,
+      maxLength: maxLength,
       validator: validator,
+      onChanged: onChanged,
       onTap: onTap,
       onFieldSubmitted: (_) {
         if (nextFocusNode != null) {
@@ -60,6 +68,7 @@ class AppTextField extends StatelessWidget {
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: prefixIcon == null ? null : Icon(prefixIcon),
+        suffixIcon: suffixIcon,
         filled: true,
         fillColor: colorScheme.surface,
         contentPadding: const EdgeInsets.symmetric(

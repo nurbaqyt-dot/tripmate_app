@@ -7,10 +7,14 @@ import '../../../core/models/cover_preset.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../../core/widgets/cover_preset_tile.dart';
 import '../domain/trip.dart';
 
 class NewTripScreen extends StatefulWidget {
-  const NewTripScreen({super.key});
+  const NewTripScreen({this.trip, this.currency = 'USD', super.key});
+
+  final Trip? trip;
+  final String currency;
 
   @override
   State<NewTripScreen> createState() => _NewTripScreenState();
@@ -49,9 +53,20 @@ class _NewTripScreenState extends State<NewTripScreen> {
   @override
   void initState() {
     super.initState();
+    final existingTrip = widget.trip;
     final today = DateTime.now();
-    _startDate = DateTime(today.year, today.month, today.day + 14);
-    _endDate = DateTime(today.year, today.month, today.day + 19);
+    _startDate =
+        existingTrip?.startDate ??
+        DateTime(today.year, today.month, today.day + 14);
+    _endDate =
+        existingTrip?.endDate ??
+        DateTime(today.year, today.month, today.day + 19);
+    _nameController.text = existingTrip?.title ?? '';
+    _cityController.text = existingTrip?.city ?? '';
+    _budgetController.text = existingTrip?.budget.toStringAsFixed(0) ?? '';
+    _noteController.text = existingTrip?.note ?? '';
+    _country = existingTrip?.country ?? 'Italy';
+    _coverId = existingTrip?.coverId ?? 'amalfi';
     _syncDateLabels();
   }
 
@@ -143,10 +158,15 @@ class _NewTripScreenState extends State<NewTripScreen> {
 
   void _saveTrip() {
     FocusScope.of(context).unfocus();
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fix the errors in the form.')),
+      );
+      return;
+    }
 
     final trip = Trip(
-      id: _uuid.v4(),
+      id: widget.trip?.id ?? _uuid.v4(),
       title: _nameController.text.trim(),
       country: _country,
       city: _cityController.text.trim(),
@@ -157,6 +177,8 @@ class _NewTripScreenState extends State<NewTripScreen> {
       note: _noteController.text.trim().isEmpty
           ? null
           : _noteController.text.trim(),
+      packingItems: widget.trip?.packingItems ?? const [],
+      places: widget.trip?.places ?? const [],
     );
 
     // Блок 6.2: возвращаем созданную модель; хранение добавится в блоке 10.
@@ -166,10 +188,11 @@ class _NewTripScreenState extends State<NewTripScreen> {
   @override
   Widget build(BuildContext context) {
     final preset = CoverPreset.fromId(_coverId);
+    final currency = widget.currency;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New trip'),
+        title: Text(widget.trip == null ? 'New trip' : 'Edit trip'),
         leading: IconButton(
           onPressed: () => Navigator.maybePop(context),
           tooltip: 'Back',
@@ -186,12 +209,16 @@ class _NewTripScreenState extends State<NewTripScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
                 children: [
                   Text(
-                    'Start with the essentials',
+                    widget.trip == null
+                        ? 'Start with the essentials'
+                        : 'Update your plan',
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Add a destination, dates and a budget. You can change them later.',
+                    widget.trip == null
+                        ? 'Add a destination, dates and a budget. You can change them later.'
+                        : 'Adjust the details and keep your checklist.',
                     style: Theme.of(context).textTheme.bodyLarge,
                   ),
                   const SizedBox(height: 24),
@@ -208,7 +235,7 @@ class _NewTripScreenState extends State<NewTripScreen> {
                   DropdownButtonFormField<String>(
                     initialValue: _country,
                     decoration: _dropdownDecoration(context, 'Country'),
-                    items: _countries
+                    items: {..._countries, _country}
                         .map(
                           (country) => DropdownMenuItem<String>(
                             value: country,
@@ -256,19 +283,55 @@ class _NewTripScreenState extends State<NewTripScreen> {
                       ),
                     ],
                   ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, left: 2),
+                    child: Text(
+                      _nightsLabel,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   AppTextField(
                     controller: _budgetController,
                     focusNode: _budgetFocus,
                     nextFocusNode: _noteFocus,
-                    label: 'Budget in USD',
+                    label: 'Budget',
                     validator: _validateBudget,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     textInputAction: TextInputAction.next,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'^\d*\.?\d{0,2}'),
+                      ),
+                    ],
                     prefixIcon: Icons.account_balance_wallet_outlined,
+                    suffixIcon: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Center(
+                        widthFactor: 1,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primaryContainer,
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                          child: Text(
+                            currency,
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 14),
                   AppTextField(
@@ -276,65 +339,27 @@ class _NewTripScreenState extends State<NewTripScreen> {
                     focusNode: _noteFocus,
                     label: 'Note (optional)',
                     maxLines: 3,
+                    maxLength: 100,
                     textInputAction: TextInputAction.done,
                     prefixIcon: Icons.notes_rounded,
                   ),
                   const SizedBox(height: 20),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: _chooseCover,
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Theme.of(context).dividerColor,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: preset.accent.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Icon(
-                              Icons.photo_outlined,
-                              color: preset.accent,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Cover style',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium,
-                                ),
-                                Text(
-                                  preset.name,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.chevron_right_rounded),
-                        ],
-                      ),
+                  Text('Cover', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 150,
+                    child: CoverPresetTile(
+                      preset: preset,
+                      isSelected: true,
+                      onTap: _chooseCover,
                     ),
                   ),
                   const SizedBox(height: 22),
                   AppButton(
-                    label: 'Create trip',
-                    icon: Icons.add_rounded,
+                    label: widget.trip == null ? 'Create trip' : 'Save changes',
+                    icon: widget.trip == null
+                        ? Icons.add_rounded
+                        : Icons.check_rounded,
                     onPressed: _saveTrip,
                   ),
                 ],
@@ -344,6 +369,11 @@ class _NewTripScreenState extends State<NewTripScreen> {
         ),
       ),
     );
+  }
+
+  String get _nightsLabel {
+    final nights = _endDate.difference(_startDate).inDays;
+    return '$nights ${nights == 1 ? 'night' : 'nights'}';
   }
 
   InputDecoration _dropdownDecoration(BuildContext context, String label) {

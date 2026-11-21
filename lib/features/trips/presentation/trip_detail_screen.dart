@@ -1,21 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/models/cover_preset.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/state/app_providers.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/glass_button.dart';
 import '../../../core/widgets/country_row.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/progress_ring.dart';
+import '../../../core/widgets/progress_line.dart';
+import '../../../core/widgets/segmented_tabs.dart';
 import '../../../core/widgets/section_title.dart';
+import '../../../core/widgets/stat_tile.dart';
 import '../../../core/widgets/trip_photo.dart';
 import '../../places/domain/place.dart';
-import 'trips_provider.dart';
 import '../domain/packing_item.dart';
 import '../domain/trip.dart';
+import 'trips_provider.dart';
 import '../../weather/presentation/trip_weather_card.dart';
 
-class TripDetailScreen extends StatefulWidget {
+class TripDetailScreen extends ConsumerStatefulWidget {
   const TripDetailScreen({
     required this.trip,
     this.heroTag,
@@ -32,11 +39,12 @@ class TripDetailScreen extends StatefulWidget {
   final bool showBackButton;
 
   @override
-  State<TripDetailScreen> createState() => _TripDetailScreenState();
+  ConsumerState<TripDetailScreen> createState() => _TripDetailScreenState();
 }
 
-class _TripDetailScreenState extends State<TripDetailScreen> {
+class _TripDetailScreenState extends ConsumerState<TripDetailScreen> {
   late Trip _trip;
+  int _selectedTab = 0;
 
   @override
   void initState() {
@@ -53,13 +61,16 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
 
   Future<void> _chooseCover() async {
     // Блок 5.5: ждём результат выбора обложки.
-    final selection = await Navigator.of(
-      context,
-    ).pushNamed<CoverPreset>(AppRoutes.chooseCover, arguments: _trip.coverId);
+    final trips = ref.read(tripsStateProvider);
+    final navigator = Navigator.of(context);
+    final selection = await navigator.pushNamed<CoverPreset>(
+      AppRoutes.chooseCover,
+      arguments: _trip.coverId,
+    );
     if (!mounted || selection == null) return;
 
     setState(() => _trip = _trip.copyWith(coverId: selection.id));
-    _saveTripUpdate();
+    _saveTripUpdate(trips);
   }
 
   void _goBack() {
@@ -71,19 +82,25 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
   }
 
   void _updatePackingItems(List<PackingItem> items) {
+    if (!mounted) return;
     setState(() => _trip = _trip.copyWith(packingItems: items));
     _saveTripUpdate();
   }
 
-  void _saveTripUpdate() {
+  void _saveTripUpdate([TripsProvider? trips]) {
     if (widget.onTripUpdated != null) {
       widget.onTripUpdated!(_trip);
+    } else if (trips != null) {
+      trips.updateTrip(_trip);
     } else {
-      context.read<TripsProvider>().updateTrip(_trip);
+      ref.read(tripsStateProvider).updateTrip(_trip);
     }
   }
 
   Future<void> _deleteTrip() async {
+    final trips = ref.read(tripsStateProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     final shouldDelete = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -103,8 +120,6 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     );
     if (shouldDelete != true || !mounted) return;
 
-    final trips = context.read<TripsProvider>();
-    final messenger = ScaffoldMessenger.of(context);
     final deletedTrip = _trip;
     final deleteWrite = trips.deleteTrip(deletedTrip.id);
     messenger.showSnackBar(
@@ -119,7 +134,7 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
     if (widget.onBack != null) {
       widget.onBack!();
     } else {
-      Navigator.pop(context);
+      navigator.pop();
     }
     await deleteWrite;
   }
@@ -256,89 +271,157 @@ class _TripDetailScreenState extends State<TripDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionTitle(
-          title: 'The details',
+          title: 'Trip plan',
           actionLabel: 'Change cover',
           onAction: _chooseCover,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
+        SegmentedTabs(
+          labels: const [
+            'Overview',
+            'Checklist',
+            'Places',
+            'Weather',
+            'Documents',
+          ],
+          selectedIndex: _selectedTab,
+          onChanged: (index) {
+            if (index == 4) {
+              Navigator.pushNamed(
+                context,
+                AppRoutes.documents,
+                arguments: _trip,
+              );
+              return;
+            }
+            setState(() => _selectedTab = index);
+          },
+        ),
+        const SizedBox(height: 16),
+        switch (_selectedTab) {
+          0 => _buildOverview(context, accent),
+          1 => _ChecklistEditor(
+            items: _trip.packingItems,
+            accent: accent,
+            onChanged: _updatePackingItems,
+          ),
+          2 => _buildPlaces(context),
+          3 => TripWeatherCard(city: _trip.city, country: _trip.country),
+          _ => const SizedBox.shrink(),
+        },
+      ],
+    );
+  }
+
+  Widget _buildOverview(BuildContext context, Color accent) {
+    final currency = ref.watch(settingsStateProvider).currency;
+    final packed = _trip.packingItems.where((item) => item.isDone).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         Row(
           children: [
             Expanded(
-              child: _StatTile(
+              child: StatTile(
                 icon: Icons.nights_stay_rounded,
                 label: 'Duration',
                 value: _trip.durationLabel,
                 accent: accent,
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
-              child: _StatTile(
+              child: StatTile(
                 icon: Icons.account_balance_wallet_rounded,
                 label: 'Budget',
-                value: '\$${_trip.budget.toStringAsFixed(0)}',
+                value:
+                    '${_currencySymbol(currency)}${_trip.budget.toStringAsFixed(0)}',
                 accent: accent,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 24),
-        const SectionTitle(title: 'Packing list'),
-        const SizedBox(height: 10),
-        _ChecklistEditor(
-          items: _trip.packingItems,
-          accent: accent,
-          onChanged: _updatePackingItems,
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Theme.of(context).dividerColor),
+          ),
+          child: Row(
+            children: [
+              ProgressRing(value: _trip.packingProgress, color: accent),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Packing progress',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '$packed of ${_trip.packingItems.length} items packed',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 24),
-        const SectionTitle(title: 'Places'),
-        const SizedBox(height: 10),
-        _PlacesPreview(places: _trip.places),
-        const SizedBox(height: 24),
-        TripWeatherCard(city: _trip.city, country: _trip.country),
+        const SizedBox(height: 18),
+        Text('Dates', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(Icons.calendar_month_rounded, color: accent),
+          title: Text(_trip.datesLabel),
+          subtitle: Text(_trip.durationLabel),
+        ),
+        const SizedBox(height: 8),
+        Text('Note', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: Theme.of(context).dividerColor),
+          ),
+          child: Text(
+            _trip.note?.trim().isNotEmpty == true
+                ? _trip.note!
+                : 'Add a note when you edit this trip.',
+          ),
+        ),
       ],
     );
   }
-}
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.accent,
-  });
+  String _currencySymbol(String currency) => switch (currency) {
+    'EUR' => '€',
+    'KZT' => '₸',
+    _ => '\$',
+  };
 
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Theme.of(context).dividerColor),
+  Widget _buildPlaces(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _PlacesPreview(places: _trip.places),
+      const SizedBox(height: 12),
+      AppButton(
+        label: 'Explore places',
+        style: AppButtonStyle.secondary,
+        icon: Icons.travel_explore_rounded,
+        onPressed: () => Navigator.pushNamed(context, AppRoutes.explore),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: accent, size: 22),
-          const SizedBox(height: 14),
-          Text(label, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 2),
-          FittedBox(
-            alignment: Alignment.centerLeft,
-            fit: BoxFit.scaleDown,
-            child: Text(value, style: Theme.of(context).textTheme.titleMedium),
-          ),
-        ],
-      ),
-    );
-  }
+    ],
+  );
 }
 
 class _ChecklistEditor extends StatelessWidget {
@@ -379,21 +462,134 @@ class _ChecklistEditor extends StatelessWidget {
               ),
             )
           else
-            for (final item in sortedItems)
-              Row(
+            for (final category in PackingCategory.values)
+              _buildCategory(context, category, sortedItems),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _addItem(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add item'),
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ProgressLine(value: progress, color: accent),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '$packedCount of ${sortedItems.length} packed',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategory(
+    BuildContext context,
+    PackingCategory category,
+    List<PackingItem> sortedItems,
+  ) {
+    final categoryItems = sortedItems
+        .where((item) => item.category == category)
+        .toList();
+    final done = categoryItems.where((item) => item.isDone).length;
+    final title = switch (category) {
+      PackingCategory.documents => 'Documents',
+      PackingCategory.clothing => 'Clothes',
+      PackingCategory.electronics => 'Electronics',
+      PackingCategory.toiletries => 'Toiletries',
+      PackingCategory.other => 'Other',
+    };
+
+    return ExpansionTile(
+      key: PageStorageKey<String>('packing-category-${category.name}'),
+      initiallyExpanded: categoryItems.isNotEmpty,
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: EdgeInsets.zero,
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          Text(
+            '$done/${categoryItems.length}',
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ],
+      ),
+      children: [
+        if (categoryItems.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'No items in this group',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          )
+        else
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: categoryItems.length,
+            onReorderItem: (oldIndex, newIndex) {
+              final reordered = [...categoryItems];
+              final moved = reordered.removeAt(oldIndex);
+              reordered.insert(newIndex, moved);
+              final nextItems = [...sortedItems];
+              final categoryPositions = <int>[];
+              for (var index = 0; index < nextItems.length; index++) {
+                if (nextItems[index].category == category) {
+                  categoryPositions.add(index);
+                }
+              }
+              for (var index = 0; index < categoryPositions.length; index++) {
+                nextItems[categoryPositions[index]] = reordered[index];
+              }
+              onChanged([
+                for (var index = 0; index < nextItems.length; index++)
+                  nextItems[index].copyWith(position: index),
+              ]);
+            },
+            itemBuilder: (context, index) {
+              final item = categoryItems[index];
+              return Row(
+                key: ValueKey<String>(item.id),
                 children: [
+                  ReorderableDragStartListener(
+                    index: index,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6),
+                      child: Icon(Icons.drag_handle_rounded, size: 20),
+                    ),
+                  ),
                   Checkbox(
                     value: item.isDone,
                     activeColor: accent,
-                    onChanged: (value) => onChanged(
-                      items
-                          .map(
-                            (current) => current.id == item.id
-                                ? current.copyWith(isDone: value ?? false)
-                                : current,
-                          )
-                          .toList(),
-                    ),
+                    onChanged: (value) {
+                      HapticFeedback.selectionClick();
+                      onChanged(
+                        items
+                            .map(
+                              (current) => current.id == item.id
+                                  ? current.copyWith(isDone: value ?? false)
+                                  : current,
+                            )
+                            .toList(),
+                      );
+                    },
                   ),
                   Expanded(
                     child: InkWell(
@@ -424,47 +620,16 @@ class _ChecklistEditor extends StatelessWidget {
                     icon: const Icon(Icons.close_rounded, size: 20),
                   ),
                 ],
-              ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => _addItem(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add item'),
-            ),
+              );
+            },
           ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      minHeight: 5,
-                      backgroundColor: Theme.of(context).dividerColor,
-                      valueColor: AlwaysStoppedAnimation<Color>(accent),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  '$packedCount of ${sortedItems.length} packed',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
   Future<void> _addItem(BuildContext context) async {
-    final title = await _askForTitle(context, title: 'Add checklist item');
-    if (title == null) return;
+    final draft = await _askForNewItem(context);
+    if (!context.mounted || draft == null) return;
     const uuid = Uuid();
     final nextPosition = items.isEmpty
         ? 0
@@ -474,13 +639,90 @@ class _ChecklistEditor extends StatelessWidget {
       ...items,
       PackingItem(
         id: uuid.v4(),
-        title: title,
-        category: PackingCategory.other,
+        title: draft.$1,
+        category: draft.$2,
         isDone: false,
         position: nextPosition,
       ),
     ]);
   }
+
+  Future<(String, PackingCategory)?> _askForNewItem(
+    BuildContext context,
+  ) async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    var category = PackingCategory.other;
+    final result = await showDialog<(String, PackingCategory)>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Add checklist item'),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: controller,
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Item name'),
+                  validator: (value) => (value ?? '').trim().isEmpty
+                      ? 'Enter an item name'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<PackingCategory>(
+                  key: ValueKey<PackingCategory>(category),
+                  initialValue: category,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: PackingCategory.values
+                      .map(
+                        (value) => DropdownMenuItem<PackingCategory>(
+                          value: value,
+                          child: Text(_categoryLabel(value)),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => category = value);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (formKey.currentState!.validate()) {
+                  Navigator.pop(dialogContext, (
+                    controller.text.trim(),
+                    category,
+                  ));
+                }
+              },
+              child: const Text('Add item'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  String _categoryLabel(PackingCategory category) => switch (category) {
+    PackingCategory.clothing => 'Clothes',
+    PackingCategory.documents => 'Documents',
+    PackingCategory.electronics => 'Electronics',
+    PackingCategory.toiletries => 'Toiletries',
+    PackingCategory.other => 'Other',
+  };
 
   Future<void> _editItem(BuildContext context, PackingItem item) async {
     final title = await _askForTitle(
@@ -488,7 +730,7 @@ class _ChecklistEditor extends StatelessWidget {
       title: 'Edit checklist item',
       initialValue: item.title,
     );
-    if (title == null) return;
+    if (!context.mounted || title == null) return;
     onChanged(
       items
           .map(

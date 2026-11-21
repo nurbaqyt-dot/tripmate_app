@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../di/service_locator.dart';
 import '../models/cover_preset.dart';
+import '../state/app_providers.dart';
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/places/presentation/explore_screen.dart';
-import '../../features/places/presentation/places_provider.dart';
 import '../../features/profile/presentation/profile_screen.dart';
 import '../../features/profile/presentation/state_lab_screen.dart';
 import '../../features/places/presentation/bloc/places_bloc.dart';
 import '../../features/places/presentation/bloc/places_event.dart';
 import '../../features/trips/presentation/cover_picker_screen.dart';
+import '../../features/trips/presentation/keys_lab_screen.dart';
 import '../../features/trips/domain/trip.dart';
 import '../../features/trips/presentation/new_trip_screen.dart';
 import '../../features/trips/presentation/trip_detail_screen.dart';
@@ -20,6 +21,7 @@ import '../../features/trips/presentation/trip_home_screen.dart';
 import '../../features/weather/presentation/weather_screen.dart';
 import '../../features/streams_lab/presentation/streams_lab_screen.dart';
 import '../../features/weather/presentation/cubit/weather_cubit.dart';
+import '../../features/documents/presentation/documents_screen.dart';
 import 'app_routes.dart';
 
 class AppRouter {
@@ -33,9 +35,10 @@ class AppRouter {
           builder: (_) => const OnboardingScreen(),
         );
       case AppRoutes.auth:
+        final startWithSignUp = settings.arguments == true;
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => const AuthScreen(),
+          builder: (_) => AuthScreen(startWithSignUp: startWithSignUp),
         );
       case AppRoutes.trips:
         return MaterialPageRoute<void>(
@@ -43,17 +46,15 @@ class AppRouter {
           builder: (_) => const TripHomeScreen(),
         );
       case AppRoutes.newTrip:
+        final trip = settings.arguments;
         return MaterialPageRoute<Trip>(
           settings: settings,
-          builder: (_) => const NewTripScreen(),
+          builder: (_) => _NewTripRoute(trip: trip is Trip ? trip : null),
         );
       case AppRoutes.explore:
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (_) => ChangeNotifierProvider<PlacesProvider>(
-            create: (_) => getIt<PlacesProvider>(),
-            child: const ExploreScreen(),
-          ),
+          builder: (_) => const ExploreScreen(),
         );
       case AppRoutes.weather:
         final arguments = settings.arguments;
@@ -91,6 +92,20 @@ class AppRouter {
           settings: settings,
           builder: (_) => const StateLabScreen(),
         );
+      case AppRoutes.keysLab:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const KeysLabScreen(),
+        );
+      case AppRoutes.documents:
+        final trip = settings.arguments;
+        if (trip is Trip) {
+          return MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => DocumentsScreen(trip: trip),
+          );
+        }
+        return _unknownRoute(settings);
       case AppRoutes.tripDetails:
         final arguments = settings.arguments;
         if (arguments is TripDetailsArguments) {
@@ -126,4 +141,16 @@ class AppRouter {
       ),
     );
   }
+}
+
+class _NewTripRoute extends ConsumerWidget {
+  const _NewTripRoute({this.trip});
+
+  final Trip? trip;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => NewTripScreen(
+    trip: trip,
+    currency: ref.watch(settingsStateProvider).currency,
+  );
 }

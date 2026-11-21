@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum AppButtonStyle { primary, secondary, text }
+enum AppButtonStyle { primary, secondary, text, destructive }
 
 /// Общая кнопка с тремя стилями; высота основных кнопок — 56 px.
 class AppButton extends StatelessWidget {
@@ -10,23 +10,30 @@ class AppButton extends StatelessWidget {
     this.style = AppButtonStyle.primary,
     this.icon,
     this.expand = true,
+    this.isLoading = false,
     super.key,
   });
 
   final String label;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final AppButtonStyle style;
   final IconData? icon;
   final bool expand;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
     final isPrimary = style == AppButtonStyle.primary;
     final isText = style == AppButtonStyle.text;
-    final foreground = isPrimary
+    final isDestructive = style == AppButtonStyle.destructive;
+    final foreground = isDestructive
+        ? Theme.of(context).colorScheme.onError
+        : isPrimary
         ? Theme.of(context).colorScheme.onPrimary
         : Theme.of(context).colorScheme.primary;
-    final background = isPrimary
+    final background = isDestructive
+        ? Theme.of(context).colorScheme.error
+        : isPrimary
         ? Theme.of(context).colorScheme.primary
         : Theme.of(context).colorScheme.surface;
 
@@ -42,15 +49,23 @@ class AppButton extends StatelessWidget {
     );
 
     final Widget buttonContent;
-    if (isText) {
+    final VoidCallback? enabledAction = isLoading ? null : onPressed;
+    if (isLoading) {
+      buttonContent = Center(
+        child: SizedBox.square(
+          dimension: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.5, color: foreground),
+        ),
+      );
+    } else if (isText) {
       buttonContent = icon == null
           ? TextButton(
-              onPressed: onPressed,
+              onPressed: enabledAction,
               style: TextButton.styleFrom(foregroundColor: foreground),
               child: Text(label),
             )
           : TextButton.icon(
-              onPressed: onPressed,
+              onPressed: enabledAction,
               icon: Icon(icon),
               label: Text(label),
               style: TextButton.styleFrom(foregroundColor: foreground),
@@ -58,19 +73,28 @@ class AppButton extends StatelessWidget {
     } else {
       buttonContent = icon == null
           ? FilledButton(
-              onPressed: onPressed,
+              onPressed: enabledAction,
               style: filledStyle,
               child: Text(label),
             )
           : FilledButton.icon(
-              onPressed: onPressed,
+              onPressed: enabledAction,
               icon: Icon(icon),
               label: Text(label),
               style: filledStyle,
             );
     }
 
-    final button = SizedBox(height: isText ? 48 : 56, child: buttonContent);
+    final button = SizedBox(
+      height: isText ? 48 : 56,
+      child: isLoading
+          ? FilledButton(
+              onPressed: null,
+              style: filledStyle,
+              child: buttonContent,
+            )
+          : buttonContent,
+    );
 
     if (!expand) return button;
     return SizedBox(width: double.infinity, child: button);

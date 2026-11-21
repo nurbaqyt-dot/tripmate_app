@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../features/trips/domain/trip.dart';
 import '../theme/app_colors.dart';
+import 'glass_button.dart';
+import 'progress_line.dart';
+import 'progress_ring.dart';
 import 'trip_photo.dart';
 
 /// Фото-карточка ближайшей поездки с названием, датами и акцентом направления.
@@ -56,10 +59,19 @@ class NextUpCard extends StatelessWidget {
                             ),
                           ),
                           const Spacer(),
-                          const Icon(
-                            Icons.arrow_outward_rounded,
-                            color: AppColors.imageForeground,
-                            size: 22,
+                          ProgressRing(
+                            value: trip.packingProgress,
+                            color: AppColors.coverAccent(coverId),
+                            textColor: AppColors.imageForeground,
+                            trackColor: AppColors.imageProgressTrack,
+                            size: 42,
+                            strokeWidth: 3,
+                          ),
+                          const SizedBox(width: 8),
+                          GlassButton(
+                            icon: Icons.arrow_outward_rounded,
+                            tooltip: 'Open trip',
+                            onPressed: onTap,
                           ),
                         ],
                       ),
@@ -82,16 +94,10 @@ class NextUpCard extends StatelessWidget {
                                 ?.copyWith(color: AppColors.imageForeground),
                           ),
                           const SizedBox(height: 14),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: trip.packingProgress,
-                              minHeight: 5,
-                              backgroundColor: AppColors.imageProgressTrack,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                AppColors.coverAccent(coverId),
-                              ),
-                            ),
+                          ProgressLine(
+                            value: trip.packingProgress,
+                            color: AppColors.coverAccent(coverId),
+                            backgroundColor: AppColors.imageProgressTrack,
                           ),
                         ],
                       ),
