@@ -114,9 +114,12 @@ class AppRouter {
         if (arguments is TripDetailsArguments) {
           return MaterialPageRoute<Trip>(
             settings: settings,
-            builder: (_) => TripDetailScreen(
-              trip: arguments.trip,
-              heroTag: arguments.heroTag,
+            builder: (_) => BlocProvider<WeatherCubit>(
+              create: (_) => getIt<WeatherCubit>(),
+              child: TripDetailScreen(
+                trip: arguments.trip,
+                heroTag: arguments.heroTag,
+              ),
             ),
           );
         }
