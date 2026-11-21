@@ -1,25 +1,19 @@
-import 'package:equatable/equatable.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+part 'place.freezed.dart';
 
 /// Краткие сведения о стране или сохранённом месте.
-class Place extends Equatable {
-  const Place({
-    required this.name,
-    required this.region,
-    this.capital,
-    this.flagUrl,
-    this.population,
-  });
+@freezed
+abstract class Place with _$Place {
+  const factory Place({
+    required String name,
+    required String region,
+    String? capital,
+    String? flagUrl,
+    int? population,
+  }) = _Place;
 
-  final String name;
-  final String region;
-  final String? capital;
-  final String? flagUrl;
-  final int? population;
-
-  @override
-  List<Object?> get props => [name, capital, region, flagUrl, population];
-
-  // Блок 8.1: вручную читаем вложенный ответ REST Countries v5.
+  // REST Countries v5 returns names.common and a nested flag object.
   factory Place.fromJson(Map<String, dynamic> json) {
     final names = json['names'];
     final commonName = names is Map<String, dynamic> ? names['common'] : null;
@@ -55,33 +49,14 @@ class Place extends Equatable {
       population: populationValue is num ? populationValue.toInt() : null,
     );
   }
+}
 
-  Map<String, dynamic> toJson() {
-    return {
-      'names': {'common': name},
-      'capitals': capital == null ? <String>[] : [capital],
-      'region': region,
-      'flag': flagUrl == null ? <String, dynamic>{} : {'url_png': flagUrl},
-      'population': population,
-    };
-  }
-
-  Place copyWith({
-    String? name,
-    String? region,
-    String? capital,
-    String? flagUrl,
-    int? population,
-    bool clearCapital = false,
-    bool clearFlagUrl = false,
-    bool clearPopulation = false,
-  }) {
-    return Place(
-      name: name ?? this.name,
-      region: region ?? this.region,
-      capital: clearCapital ? null : capital ?? this.capital,
-      flagUrl: clearFlagUrl ? null : flagUrl ?? this.flagUrl,
-      population: clearPopulation ? null : population ?? this.population,
-    );
-  }
+extension PlaceJson on Place {
+  Map<String, dynamic> toJson() => {
+    'names': {'common': name},
+    'capitals': capital == null ? <String>[] : [capital],
+    'region': region,
+    'flag': flagUrl == null ? <String, dynamic>{} : {'url_png': flagUrl},
+    'population': population,
+  };
 }

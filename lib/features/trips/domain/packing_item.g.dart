@@ -6,7 +6,7 @@ part of 'packing_item.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-PackingItem _$PackingItemFromJson(Map<String, dynamic> json) => PackingItem(
+_PackingItem _$PackingItemFromJson(Map<String, dynamic> json) => _PackingItem(
   id: json['id'] as String,
   title: json['title'] as String,
   category: $enumDecode(_$PackingCategoryEnumMap, json['category']),
@@ -14,7 +14,7 @@ PackingItem _$PackingItemFromJson(Map<String, dynamic> json) => PackingItem(
   position: (json['position'] as num).toInt(),
 );
 
-Map<String, dynamic> _$PackingItemToJson(PackingItem instance) =>
+Map<String, dynamic> _$PackingItemToJson(_PackingItem instance) =>
     <String, dynamic>{
       'id': instance.id,
       'title': instance.title,

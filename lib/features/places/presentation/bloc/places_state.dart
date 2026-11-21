@@ -1,68 +1,31 @@
-import 'package:equatable/equatable.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../domain/place.dart';
 
-sealed class PlacesState extends Equatable {
-  const PlacesState();
-}
+part 'places_state.freezed.dart';
 
-class PlacesInitial extends PlacesState {
-  const PlacesInitial();
-
-  @override
-  List<Object?> get props => [];
-}
-
-class PlacesLoading extends PlacesState {
-  const PlacesLoading({required this.query, required this.region});
-
-  final String query;
-  final String region;
-
-  @override
-  List<Object?> get props => [query, region];
-}
-
-class PlacesLoaded extends PlacesState {
-  PlacesLoaded({
+/// Freezed union for country search loading, empty, success and failure states.
+@freezed
+sealed class PlacesState with _$PlacesState {
+  const factory PlacesState.initial() = PlacesInitial;
+  const factory PlacesState.loading({
+    required String query,
+    required String region,
+  }) = PlacesLoading;
+  const factory PlacesState.loaded({
     required List<Place> places,
-    required this.query,
-    required this.region,
-    required this.usingSampleData,
-  }) : places = List<Place>.unmodifiable(places);
-
-  final List<Place> places;
-  final String query;
-  final String region;
-  final bool usingSampleData;
-
-  @override
-  List<Object?> get props => [places, query, region, usingSampleData];
-}
-
-class PlacesEmpty extends PlacesState {
-  const PlacesEmpty({required this.query, required this.region});
-
-  final String query;
-  final String region;
-
-  @override
-  List<Object?> get props => [query, region];
-}
-
-class PlacesError extends PlacesState {
-  const PlacesError({
-    required this.message,
-    required this.query,
-    required this.region,
-    this.debugDetails,
-  });
-
-  final String message;
-  final String query;
-  final String region;
-  final String? debugDetails;
-
-  @override
-  List<Object?> get props => [message, query, region, debugDetails];
+    required String query,
+    required String region,
+    required bool usingSampleData,
+  }) = PlacesLoaded;
+  const factory PlacesState.empty({
+    required String query,
+    required String region,
+  }) = PlacesEmpty;
+  const factory PlacesState.error({
+    required String message,
+    required String query,
+    required String region,
+    String? debugDetails,
+  }) = PlacesError;
 }

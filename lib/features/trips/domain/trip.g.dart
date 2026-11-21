@@ -6,7 +6,7 @@ part of 'trip.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
-Trip _$TripFromJson(Map<String, dynamic> json) => Trip(
+_Trip _$TripFromJson(Map<String, dynamic> json) => _Trip(
   id: json['id'] as String,
   title: json['title'] as String,
   country: json['country'] as String,
@@ -20,15 +20,13 @@ Trip _$TripFromJson(Map<String, dynamic> json) => Trip(
       (json['packingItems'] as List<dynamic>?)
           ?.map((e) => PackingItem.fromJson(e as Map<String, dynamic>))
           .toList() ??
-      const [],
-  places:
-      (json['places'] as List<dynamic>?)
-          ?.map((e) => Place.fromJson(e as Map<String, dynamic>))
-          .toList() ??
-      const [],
+      const <PackingItem>[],
+  places: json['places'] == null
+      ? const <Place>[]
+      : _placesFromJson(json['places']),
 );
 
-Map<String, dynamic> _$TripToJson(Trip instance) => <String, dynamic>{
+Map<String, dynamic> _$TripToJson(_Trip instance) => <String, dynamic>{
   'id': instance.id,
   'title': instance.title,
   'country': instance.country,
@@ -39,5 +37,5 @@ Map<String, dynamic> _$TripToJson(Trip instance) => <String, dynamic>{
   'coverId': instance.coverId,
   'note': instance.note,
   'packingItems': instance.packingItems.map((e) => e.toJson()).toList(),
-  'places': instance.places.map((e) => e.toJson()).toList(),
+  'places': _placesToJson(instance.places),
 };

@@ -1,72 +1,41 @@
-import 'package:equatable/equatable.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+part 'weather_forecast.freezed.dart';
 
 /// Current conditions and a seven day forecast for a destination.
-class WeatherForecast extends Equatable {
-  const WeatherForecast({
-    required this.city,
-    required this.country,
-    required this.latitude,
-    required this.longitude,
-    required this.timezone,
-    required this.currentTime,
-    required this.temperatureC,
-    required this.pressureHpa,
-    required this.precipitationMm,
-    required this.windSpeedKmh,
-    required this.weatherCode,
-    required this.days,
-  });
+@freezed
+abstract class WeatherForecast with _$WeatherForecast {
+  const factory WeatherForecast({
+    required String city,
+    required String country,
+    required double latitude,
+    required double longitude,
+    required String timezone,
+    required String currentTime,
+    required double temperatureC,
+    required double pressureHpa,
+    required double precipitationMm,
+    required double windSpeedKmh,
+    required int weatherCode,
+    required List<WeatherDay> days,
+  }) = _WeatherForecast;
 
-  final String city;
-  final String country;
-  final double latitude;
-  final double longitude;
-  final String timezone;
-  final String currentTime;
-  final double temperatureC;
-  final double pressureHpa;
-  final double precipitationMm;
-  final double windSpeedKmh;
-  final int weatherCode;
-  final List<WeatherDay> days;
+  const WeatherForecast._();
 
   String get locationLabel => country.isEmpty ? city : '$city, $country';
-
-  @override
-  List<Object?> get props => [
-    city,
-    country,
-    latitude,
-    longitude,
-    timezone,
-    currentTime,
-    temperatureC,
-    pressureHpa,
-    precipitationMm,
-    windSpeedKmh,
-    weatherCode,
-    days,
-  ];
 }
 
-class WeatherDay extends Equatable {
-  const WeatherDay({
-    required this.date,
-    required this.weatherCode,
-    required this.highC,
-    required this.lowC,
-    required this.precipitationMm,
-  });
-
-  /// ISO date returned in the forecast location's timezone.
-  final String date;
-  final int weatherCode;
-  final double highC;
-  final double lowC;
-  final double precipitationMm;
-
-  @override
-  List<Object?> get props => [date, weatherCode, highC, lowC, precipitationMm];
+/// One calendar day in a forecast, using the destination's local date.
+@freezed
+abstract class WeatherDay with _$WeatherDay {
+  const factory WeatherDay({
+    /// ISO date returned in the forecast location's timezone.
+    required String date,
+    required int weatherCode,
+    required double highC,
+    required double lowC,
+    required double precipitationMm,
+  }) = _WeatherDay;
 }
 
 String weatherDescription(int code) => switch (code) {

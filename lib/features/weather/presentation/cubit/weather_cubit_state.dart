@@ -1,55 +1,21 @@
-import 'package:equatable/equatable.dart';
+import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../domain/weather_failure.dart';
 import '../../domain/weather_forecast.dart';
 
-sealed class WeatherCubitState extends Equatable {
-  const WeatherCubitState();
-}
+part 'weather_cubit_state.freezed.dart';
 
-class WeatherCubitInitial extends WeatherCubitState {
-  const WeatherCubitInitial();
-
-  @override
-  List<Object?> get props => [];
-}
-
-class WeatherCubitLoading extends WeatherCubitState {
-  const WeatherCubitLoading(this.city);
-
-  final String city;
-
-  @override
-  List<Object?> get props => [city];
-}
-
-class WeatherCubitLoaded extends WeatherCubitState {
-  const WeatherCubitLoaded(this.forecast);
-
-  final WeatherForecast forecast;
-
-  @override
-  List<Object?> get props => [forecast];
-}
-
-class WeatherCubitEmpty extends WeatherCubitState {
-  const WeatherCubitEmpty();
-
-  @override
-  List<Object?> get props => [];
-}
-
-class WeatherCubitError extends WeatherCubitState {
-  const WeatherCubitError(
-    this.message, {
-    this.debugDetails,
-    this.locationAction = WeatherLocationAction.none,
-  });
-
-  final String message;
-  final String? debugDetails;
-  final WeatherLocationAction locationAction;
-
-  @override
-  List<Object?> get props => [message, debugDetails, locationAction];
+/// Freezed union for the weather screen's initial/loading/loaded/empty/error states.
+@freezed
+sealed class WeatherCubitState with _$WeatherCubitState {
+  const factory WeatherCubitState.initial() = WeatherCubitInitial;
+  const factory WeatherCubitState.loading(String city) = WeatherCubitLoading;
+  const factory WeatherCubitState.loaded(WeatherForecast forecast) =
+      WeatherCubitLoaded;
+  const factory WeatherCubitState.empty() = WeatherCubitEmpty;
+  const factory WeatherCubitState.error(
+    String message, {
+    String? debugDetails,
+    @Default(WeatherLocationAction.none) WeatherLocationAction locationAction,
+  }) = WeatherCubitError;
 }
