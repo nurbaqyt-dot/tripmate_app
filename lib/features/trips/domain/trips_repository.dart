@@ -8,4 +8,6 @@ abstract interface class TripsRepository {
   Future<void> deleteTrip(String tripId);
 
   Future<void> replaceTrips(List<Trip> trips);
+
+  Future<void> mergeGuestTrips(List<Trip> trips);
 }
