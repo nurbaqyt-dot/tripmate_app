@@ -451,44 +451,49 @@ class _ChecklistEditor extends StatelessWidget {
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: Theme.of(context).dividerColor),
       ),
-      child: Column(
-        children: [
-          if (sortedItems.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Text(
-                'No items yet',
-                style: Theme.of(context).textTheme.bodyLarge,
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(24),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            if (sortedItems.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'No items yet',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              )
+            else
+              for (final category in PackingCategory.values)
+                _buildCategory(context, category, sortedItems),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => _addItem(context),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Add item'),
               ),
-            )
-          else
-            for (final category in PackingCategory.values)
-              _buildCategory(context, category, sortedItems),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: () => _addItem(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add item'),
             ),
-          ),
-          const Divider(height: 1),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: ProgressLine(value: progress, color: accent),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  '$packedCount of ${sortedItems.length} packed',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-              ],
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ProgressLine(value: progress, color: accent),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    '$packedCount of ${sortedItems.length} packed',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -647,82 +652,11 @@ class _ChecklistEditor extends StatelessWidget {
     ]);
   }
 
-  Future<(String, PackingCategory)?> _askForNewItem(
-    BuildContext context,
-  ) async {
-    final controller = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    var category = PackingCategory.other;
-    final result = await showDialog<(String, PackingCategory)>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Add checklist item'),
-          content: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: controller,
-                  autofocus: true,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(labelText: 'Item name'),
-                  validator: (value) => (value ?? '').trim().isEmpty
-                      ? 'Enter an item name'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<PackingCategory>(
-                  key: ValueKey<PackingCategory>(category),
-                  initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                  items: PackingCategory.values
-                      .map(
-                        (value) => DropdownMenuItem<PackingCategory>(
-                          value: value,
-                          child: Text(_categoryLabel(value)),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value != null) setDialogState(() => category = value);
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (formKey.currentState!.validate()) {
-                  Navigator.pop(dialogContext, (
-                    controller.text.trim(),
-                    category,
-                  ));
-                }
-              },
-              child: const Text('Add item'),
-            ),
-          ],
-        ),
-      ),
-    );
-    controller.dispose();
-    return result;
-  }
-
-  String _categoryLabel(PackingCategory category) => switch (category) {
-    PackingCategory.clothing => 'Clothes',
-    PackingCategory.documents => 'Documents',
-    PackingCategory.electronics => 'Electronics',
-    PackingCategory.toiletries => 'Toiletries',
-    PackingCategory.other => 'Other',
-  };
+  Future<(String, PackingCategory)?> _askForNewItem(BuildContext context) =>
+      showDialog<(String, PackingCategory)>(
+        context: context,
+        builder: (_) => const _AddChecklistItemDialog(),
+      );
 
   Future<void> _editItem(BuildContext context, PackingItem item) async {
     final title = await _askForTitle(
@@ -759,44 +693,147 @@ class _ChecklistEditor extends StatelessWidget {
     BuildContext context, {
     required String title,
     String initialValue = '',
-  }) async {
-    final controller = TextEditingController(text: initialValue);
-    final formKey = GlobalKey<FormState>();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: controller,
+  }) => showDialog<String>(
+    context: context,
+    builder: (_) =>
+        _EditChecklistItemDialog(title: title, initialValue: initialValue),
+  );
+}
+
+class _AddChecklistItemDialog extends StatefulWidget {
+  const _AddChecklistItemDialog();
+
+  @override
+  State<_AddChecklistItemDialog> createState() =>
+      _AddChecklistItemDialogState();
+}
+
+class _AddChecklistItemDialogState extends State<_AddChecklistItemDialog> {
+  final _controller = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  PackingCategory _category = PackingCategory.other;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Add checklist item'),
+    content: Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextFormField(
+            controller: _controller,
             autofocus: true,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(labelText: 'Item name'),
             validator: (value) =>
                 (value ?? '').trim().isEmpty ? 'Enter an item name' : null,
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(dialogContext, controller.text.trim());
-              }
+          const SizedBox(height: 12),
+          DropdownButtonFormField<PackingCategory>(
+            key: ValueKey<PackingCategory>(_category),
+            initialValue: _category,
+            decoration: const InputDecoration(labelText: 'Category'),
+            items: PackingCategory.values
+                .map(
+                  (category) => DropdownMenuItem<PackingCategory>(
+                    value: category,
+                    child: Text(_packingCategoryLabel(category)),
+                  ),
+                )
+                .toList(),
+            onChanged: (category) {
+              if (category != null) setState(() => _category = category);
             },
-            child: const Text('Save'),
           ),
         ],
       ),
-    );
-    controller.dispose();
-    return result;
-  }
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (_formKey.currentState!.validate()) {
+            Navigator.pop(context, (_controller.text.trim(), _category));
+          }
+        },
+        child: const Text('Add item'),
+      ),
+    ],
+  );
 }
+
+class _EditChecklistItemDialog extends StatefulWidget {
+  const _EditChecklistItemDialog({
+    required this.title,
+    required this.initialValue,
+  });
+
+  final String title;
+  final String initialValue;
+
+  @override
+  State<_EditChecklistItemDialog> createState() =>
+      _EditChecklistItemDialogState();
+}
+
+class _EditChecklistItemDialogState extends State<_EditChecklistItemDialog> {
+  late final _controller = TextEditingController(text: widget.initialValue);
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: Form(
+      key: _formKey,
+      child: TextFormField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Item name'),
+        validator: (value) =>
+            (value ?? '').trim().isEmpty ? 'Enter an item name' : null,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (_formKey.currentState!.validate()) {
+            Navigator.pop(context, _controller.text.trim());
+          }
+        },
+        child: const Text('Save'),
+      ),
+    ],
+  );
+}
+
+String _packingCategoryLabel(PackingCategory category) => switch (category) {
+  PackingCategory.clothing => 'Clothes',
+  PackingCategory.documents => 'Documents',
+  PackingCategory.electronics => 'Electronics',
+  PackingCategory.toiletries => 'Toiletries',
+  PackingCategory.other => 'Other',
+};
 
 class _PlacesPreview extends StatelessWidget {
   const _PlacesPreview({required this.places});
