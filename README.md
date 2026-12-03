@@ -5,7 +5,7 @@ TripMate — планировщик путешествий с фото-обло�
 ## Скриншот
 
 <div align="center">
-  <img src="Снимок экрана — 2026-12-03 в 15.40.11.png" alt="TripMate: список поездок" width="280"/>
+  <img src="trip.png" alt="TripMate: список поездок" width="280"/>
 </div>
 
 ## Версии и запуск
